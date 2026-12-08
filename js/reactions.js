@@ -5,6 +5,9 @@
 // be shown, so nobody can make the table display an image from elsewhere.
 
 export const EMOJIS = ['😂', '🤣', '🔥', '😎', '😱', '😭', '🤯', '💀', '👏', '🙏', '🤡', '😡'];
+// Your group's own word reactions. Edit this list to add more (keep each under 20 characters).
+// They travel exactly like emojis, so changing the list needs no Firebase changes.
+export const WORDS = ['Sekar', 'Blitz', 'Cut', 'Douglas'];
 const COOLDOWN = 2000; // ms between reactions from one player
 const FILE_OK = /^[\w.-]+\.(gif|webp|png|jpe?g)$/i;
 
@@ -64,11 +67,12 @@ function toggle(force) {
 }
 
 function paint() {
-  const tabs = `<div class="react-tabs"><button type="button" data-tab="emoji" class="${tab === 'emoji' ? 'on' : ''}">Emoji</button>
+  const tabs = `<div class="react-tabs"><button type="button" data-tab="emoji" class="${tab === 'emoji' ? 'on' : ''}">Reactions</button>
     <button type="button" data-tab="gif" class="${tab === 'gif' ? 'on' : ''}">GIFs</button></div>`;
   let body;
   if (tab === 'emoji') {
-    body = `<div class="react-grid">${EMOJIS.map((e) => `<button type="button" class="react-emoji" data-kind="emoji" data-v="${e}" aria-label="Send ${e}">${e}</button>`).join('')}</div>`;
+    body = `<div class="react-words">${WORDS.map((w) => `<button type="button" class="react-word" data-kind="emoji" data-v="${esc(w)}" aria-label="Send ${esc(w)}">${esc(w)}</button>`).join('')}</div>`
+      + `<div class="react-grid">${EMOJIS.map((e) => `<button type="button" class="react-emoji" data-kind="emoji" data-v="${e}" aria-label="Send ${e}">${e}</button>`).join('')}</div>`;
   } else if (!gifs.length) {
     body = '<p class="react-empty">No GIFs yet. Add your own to the <code>gifs</code> folder (see the README).</p>';
   } else {
@@ -92,6 +96,7 @@ export function show(i, kind, v, name) {
   if (!layer) return;
   let inner;
   if (kind === 'emoji' && EMOJIS.includes(v)) inner = `<span class="r-emoji">${v}</span>`;
+  else if (kind === 'emoji' && WORDS.includes(v)) { inner = `<span class="r-word">${esc(v)}</span>`; kind = 'word'; }
   else if (kind === 'gif' && FILE_OK.test(v) && gifs.some((g) => g.file === v)) {
     const g = gifs.find((x) => x.file === v);
     inner = `<img class="r-gif" src="gifs/${esc(v)}" alt="${esc(g.label)}">`;
@@ -102,7 +107,7 @@ export function show(i, kind, v, name) {
   if (seat) {
     const r = seat.getBoundingClientRect();
     el.className = `bubble ${kind}`;
-    const half = kind === 'gif' ? 84 : 32; // keep the whole bubble on screen
+    const half = kind === 'gif' ? 84 : kind === 'word' ? 72 : 32; // keep the whole bubble on screen
     const x = Math.min(Math.max(r.left + r.width / 2, half + 8), document.documentElement.clientWidth - half - 8);
     el.style.left = `${x + window.scrollX}px`;
     // Emojis rise from the top of the seat; GIFs pop up centred on it so they never leave the screen.
