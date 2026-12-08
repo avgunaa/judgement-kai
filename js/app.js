@@ -111,6 +111,9 @@ function tableH(st, me, anchor, pass) {
   const n = st.n, R = st.round, live = st.phase === 'bid' || st.phase === 'play', blind = E.isBlind(st);
   const narrow = window.innerWidth < 680; // keep side seats on screen on phones
   const nm = (i) => st.names[i] || 'Player ' + (i + 1);
+  // When the game is over, the winner(s) get a crown.
+  const winners = st.phase === 'over' ? E.leaders(st) : [];
+  const crown = (i) => (winners.includes(i) ? '<span class="crown" role="img" aria-label="Winner">👑</span>' : '');
   const you = (i) => (M.view === 'online' && st.players[i] === M.uid ? ' (you)' : '');
   const pos = (i, rx, ry) => {
     const a = ((90 + ((i - anchor + n) % n) * 360 / n) * Math.PI) / 180;
@@ -133,7 +136,7 @@ function tableH(st, me, anchor, pass) {
     }
     const meta = st.bids[i] >= 0 ? `Bid ${st.bids[i]} · Won ${st.won[i]}` : st.phase === 'bid' ? (st.turn === i ? 'Bidding…' : 'No bid yet') : '';
     return `<div class="seat ${live && st.turn === i ? 'on' : ''}" data-p="${i}" style="${pos(i, narrow ? 38 : 46, 45)}">
-      <div class="nm">${esc(nm(i))}${esc(you(i))}${st.dealer === i ? '<span class="tag" title="Dealer">D</span>' : ''}</div>
+      <div class="nm">${crown(i)}${esc(nm(i))}${esc(you(i))}${st.dealer === i ? '<span class="tag" title="Dealer">D</span>' : ''}</div>
       <div class="meta">${meta}</div><div class="sc">${score}</div>${hold ? `<div class="hold">${hold}</div>` : ''}</div>`;
   }).join('');
 
@@ -175,14 +178,14 @@ function tableH(st, me, anchor, pass) {
   } else {
     const last = st.hist[st.hist.length - 1];
     ctl = `<section class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Round ${last.r} results</h2>${balanceH(last.b, last.r)}</div><div class="scroll"><table><tr><th>Player</th><th>Bid</th><th>Won</th><th>Points</th><th>Total</th></tr>
-      ${last.d.map((d, i) => `<tr><td>${esc(nm(i))}</td><td>${last.b[i]}</td><td>${last.w[i]}</td><td class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</td><td>${st.scores[i]}</td></tr>`).join('')}</table></div>`;
+      ${last.d.map((d, i) => `<tr><td>${crown(i)}${esc(nm(i))}</td><td>${last.b[i]}</td><td>${last.w[i]}</td><td class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</td><td>${st.scores[i]}</td></tr>`).join('')}</table></div>`;
     const canAct = M.view === 'local' || me >= 0;
     if (st.phase === 'done') {
       if (last.r === 1) status = 'Everyone’s card is turned over';
       ctl += `<div class="bids"><button class="btn" data-act="next" ${!canAct || M.busy ? 'disabled' : ''}>Deal round ${R + 1} · ${esc(nm((st.dealer + 1) % n))} deals</button></div></section>`;
     } else {
       const w = E.leaders(st).map(nm);
-      status = `${esc(w.join(' and '))} ${w.length > 1 ? 'tie' : 'wins'} with ${Math.max(...st.scores)} points`;
+      status = `👑 ${esc(w.join(' and '))} ${w.length > 1 ? 'tie' : 'wins'} with ${Math.max(...st.scores)} points`;
       ctl += `<div class="bids"><button class="btn" data-act="again" ${!canAct || M.busy ? 'disabled' : ''}>Play again</button></div></section>`;
     }
   }
@@ -206,7 +209,7 @@ function tableH(st, me, anchor, pass) {
   }
 
   if (st.hist.length) {
-    h += `<details class="panel"><summary>Scoreboard</summary><div class="scroll"><table><tr><th>Round</th>${st.names.map((x, i) => `<th>${esc(nm(i))}</th>`).join('')}</tr>
+    h += `<details class="panel"><summary>Scoreboard</summary><div class="scroll"><table><tr><th>Round</th>${st.names.map((x, i) => `<th>${crown(i)}${esc(nm(i))}</th>`).join('')}</tr>
       ${st.hist.map((r) => `<tr><td>${r.r} ${E.SYM[r.t]}</td>${r.d.map((d, i) => `<td><span class="small mute">${r.b[i]}/${r.w[i]}</span> <span class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</span></td>`).join('')}</tr>`).join('')}
       <tr><th>Total</th>${st.scores.map((s) => `<th>${s}</th>`).join('')}</tr></table></div><p class="small mute">Each cell is bid/won, then that round’s points.</p></details>`;
   }

@@ -84,6 +84,9 @@ button.card.queue.pre::after { content: 'Next'; position: absolute; left: 50%; b
 .seat .hold { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 4px; min-height: 0; }
 .seat .hold .card.sm.back { width: 14px; height: 20px; border-radius: 3px; border-width: 1px; margin-left: -6px; box-shadow: none; }
 .seat .hold .card.sm.back:first-child { margin-left: 0; }
+.crown { margin-right: 4px; display: inline-block; animation: crown 1.2s ease-out; }
+@keyframes crown { 0% { transform: translateY(-14px) scale(.4); opacity: 0; } 60% { transform: translateY(2px) scale(1.25); opacity: 1; } 100% { transform: none; } }
+.seat:has(.crown) { border-color: var(--gold); box-shadow: 0 0 22px rgba(242, 193, 78, .55); }
 .tag { display: inline-block; font-size: 11px; font-weight: 800; background: var(--gold); color: #2a2105; border-radius: 5px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
 
 .status { text-align: center; font-size: 18px; font-weight: 600; min-height: 28px; margin: 0; }
@@ -171,3 +174,4 @@ th:first-child, td:first-child { text-align: left; }
 @media (prefers-reduced-motion: reduce) { .bubble { animation: toast 3s forwards !important; transform: translate(-50%, -110%); } .bubble.toast { transform: translateX(-50%); } }
 /* Keep the bottom of the page clear of the 😀 button. */
 body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
+@media (max-width: 1599px) { body:has(.react-ui:not([hidden])) .music { margin-bottom: 84px; } }
