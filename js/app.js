@@ -98,9 +98,17 @@ function lobbyH(st) {
 }
 
 /* ---------- the table ---------- */
+// Once bidding is over: are the bids above (overbid) or below (underbid) the R hands available?
+function balanceH(bids, R) {
+  const total = bids.reduce((a, b) => a + b, 0), d = total - R;
+  const [cls, txt] = d > 0 ? ['over', `Overbid by ${d}`] : d < 0 ? ['under', `Underbid by ${-d}`] : ['even', 'Bids match the hands'];
+  return `<span class="balance ${cls}" title="Bids total ${total} for ${R} hand${R === 1 ? '' : 's'}">${txt} <span class="bal-sub">· bids ${total} of ${R}</span></span>`;
+}
+
 // me: whose cards this screen may show (-1 for nobody). anchor: who sits at the bottom.
 function tableH(st, me, anchor, pass) {
   const n = st.n, R = st.round, live = st.phase === 'bid' || st.phase === 'play', blind = E.isBlind(st);
+  const narrow = window.innerWidth < 680; // keep side seats on screen on phones
   const nm = (i) => st.names[i] || 'Player ' + (i + 1);
   const you = (i) => (M.view === 'online' && st.players[i] === M.uid ? ' (you)' : '');
   const pos = (i, rx, ry) => {
@@ -109,7 +117,7 @@ function tableH(st, me, anchor, pass) {
   };
 
   let h = `<div class="bar"><h2>Round ${R} <span class="mute" style="font-size:20px">of ${st.total}</span></h2>
-    <span class="trump ${E.isRed(st.trump) ? 'red' : ''}">Trump <b>${E.SYM[st.trump]}</b> ${E.SUIT_NAME[st.trump]}</span>
+    ${st.phase !== 'bid' ? balanceH(st.bids, R) : ''}
     <span class="row">${M.view === 'online' ? `<span class="small mute">Table ${esc(M.code)}</span>` : ''}<button class="btn ghost slim" data-act="leave">Leave</button></span></div>${errH()}`;
 
   // Seats around the table
@@ -123,7 +131,7 @@ function tableH(st, me, anchor, pass) {
       hold = Array.from({ length: Math.min(cnt, 6) }, () => backH('sm')).join('') + `<span class="count">${cnt}</span>`;
     }
     const meta = st.bids[i] >= 0 ? `Bid ${st.bids[i]} · Won ${st.won[i]}` : st.phase === 'bid' ? (st.turn === i ? 'Bidding…' : 'No bid yet') : '';
-    return `<div class="seat ${live && st.turn === i ? 'on' : ''}" style="${pos(i, 46, 45)}">
+    return `<div class="seat ${live && st.turn === i ? 'on' : ''}" style="${pos(i, narrow ? 38 : 46, 45)}">
       <div class="nm">${esc(nm(i))}${esc(you(i))}${st.dealer === i ? '<span class="tag" title="Dealer">D</span>' : ''}</div>
       <div class="meta">${meta}</div><div class="sc">${score}</div>${hold ? `<div class="hold">${hold}</div>` : ''}</div>`;
   }).join('');
@@ -131,10 +139,11 @@ function tableH(st, me, anchor, pass) {
   // Cards on the table, each in front of the player who played it
   const shown = st.trick.length ? st.trick : st.last ? st.last.cards : [];
   const winner = !st.trick.length && st.last ? st.last.w : -1;
-  const played = shown.map((t) => cardH(t.c, { cls: 'played' + (t.p === winner ? ' win' : ''), style: pos(t.p, 22, 21) })).join('');
+  const played = shown.map((t) => cardH(t.c, { cls: 'played' + (t.p === winner ? ' win' : ''), style: pos(t.p, narrow ? 18 : 22, 21) })).join('');
   const sum = st.bids.filter((b) => b >= 0).reduce((a, b) => a + b, 0);
   const centre = winner >= 0 ? `${esc(nm(winner))} took the hand` : st.phase === 'bid' ? `Bids ${sum} of ${R}` : st.trick.length ? `Lead: ${E.SYM[E.suit(st.trick[0].c)]}` : '';
-  h += `<div class="table"><div class="felt"></div><div class="centre">${centre}</div>${played}${seats}</div>`;
+  const trump = `<div class="trump-mark ${E.isRed(st.trump) ? 'red' : ''}" role="img" aria-label="Trump: ${E.SUIT_NAME[st.trump]}">${E.SYM[st.trump]}</div>`;
+  h += `<div class="table"><div class="felt"></div>${trump}<div class="centre"><span class="trump-name">Trump · ${E.SUIT_NAME[st.trump]}</span>${centre ? `<br>${centre}` : ''}</div>${played}${seats}</div>`;
 
   // Status and controls
   let status = '', ctl = '';
@@ -157,7 +166,7 @@ function tableH(st, me, anchor, pass) {
     } else status = `Waiting for ${esc(nm(st.turn))}`;
   } else {
     const last = st.hist[st.hist.length - 1];
-    ctl = `<section class="panel"><h2>Round ${last.r} results</h2><div class="scroll"><table><tr><th>Player</th><th>Bid</th><th>Won</th><th>Points</th><th>Total</th></tr>
+    ctl = `<section class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Round ${last.r} results</h2>${balanceH(last.b, last.r)}</div><div class="scroll"><table><tr><th>Player</th><th>Bid</th><th>Won</th><th>Points</th><th>Total</th></tr>
       ${last.d.map((d, i) => `<tr><td>${esc(nm(i))}</td><td>${last.b[i]}</td><td>${last.w[i]}</td><td class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</td><td>${st.scores[i]}</td></tr>`).join('')}</table></div>`;
     const canAct = M.view === 'local' || me >= 0;
     if (st.phase === 'done') {
@@ -307,6 +316,9 @@ $app.addEventListener('click', (e) => {
     case 'again': move((s) => E.playAgain(s)); break;
   }
 });
+
+let wasNarrow = window.innerWidth < 680;
+window.addEventListener('resize', () => { const n = window.innerWidth < 680; if (n !== wasNarrow) { wasNarrow = n; render(); } });
 
 /* ---------- start ---------- */
 // Opened from an invite link (…/#ABCD)? Go straight to that table's join screen.
