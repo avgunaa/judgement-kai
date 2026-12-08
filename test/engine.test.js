@@ -35,7 +35,7 @@ test('full random games keep every rule, for 2 to 8 players', () => {
       st.hist.forEach((r, i) => {
         assert.equal(r.r, i + 1);
         assert.equal(r.t, E.SUITS[i % 4], 'trump rotates C D H S');
-        assert.notEqual(r.b.reduce((a, b) => a + b), r.r, 'bids never total R');
+        if (r.r > 1) assert.notEqual(r.b.reduce((a, b) => a + b), r.r, 'bids never total R after round 1');
         assert.equal(r.w.reduce((a, b) => a + b), r.r, 'R hands are won each round');
       });
       const totals = st.hist.reduce((t, r) => t.map((x, i) => x + r.d[i]), Array(n).fill(0));
@@ -86,9 +86,10 @@ test('round 1 is blind and reveals itself once bidding ends', () => {
   assert.ok(E.isBlind(st));
   assert.equal(st.hands[0].length, 1);
   const cards = st.hands.map((h) => h[0]);
+  // Bids may add up to 1 in the blind round: three 0s then a 1 from the dealer.
   for (let k = 0; k < 4; k++) {
-    const f = E.forbiddenBid(st);
-    assert.ok(E.bid(st, st.turn, f === 0 ? 1 : 0));
+    assert.equal(E.forbiddenBid(st), -1);
+    assert.ok(E.bid(st, st.turn, k === 3 ? 1 : 0));
   }
   assert.ok(st.phase === 'done');
   assert.equal(st.last.cards.length, 4);

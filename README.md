@@ -10,8 +10,8 @@ There's also a **one-device mode**, where you pass a phone or laptop around. It 
 
 - **Rounds:** there are min(10, ⌊52 ÷ players⌋) rounds. That's 10 rounds for 2 to 5 players, then 8, 7 and 6 rounds for 6, 7 and 8 players. The host can choose fewer.
 - **Dealing:** the first dealer is picked at random, and the deal moves one seat each round. In round R, everyone gets R cards. Trump goes Clubs, Diamonds, Hearts, Spades, then repeats.
-- **Round 1 is blind.** You can see everyone's card except your own, and you bid on that. After the last bid, all the cards are turned over and the hand is scored.
-- **Bidding:** bidding starts with the player left of the dealer. Each player bids 0 to R. The dealer bids last and can't make the total equal R.
+- **Round 1 is blind.** You can see everyone's card except your own, and you bid on that. After the last bid, all the cards are turned over and the hand is scored. Since this round is down to luck, its bids are allowed to add up to 1.
+- **Bidding:** bidding starts with the player left of the dealer. Each player bids 0 to R. From round 2 on, the dealer bids last and can't make the total equal R.
 - **Playing:** the first bidder leads the first hand. If you have the led suit, you must play it. If you don't, play any card, and a trump card cuts. The highest trump wins the hand. If no trump was played, the highest card of the led suit wins (ace is high). The winner leads the next hand.
 - **Scoring:** if you win exactly your bid B, you score 10 × B (a bid of 0 made scores 5). If you miss, you lose 10 points for each hand you're off by. The highest total at the end wins.
 

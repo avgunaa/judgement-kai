@@ -32,8 +32,8 @@ const backH = (cls = '', style = '') => `<div class="card back ${cls}" style="${
 
 const RULES = `<details class="panel"><summary>How to play</summary><ul>
 <li>Round R deals R cards each. Trump goes Clubs, Diamonds, Hearts, Spades and repeats. The dealer moves one seat each round. There are min(10, 52 ÷ players) rounds.</li>
-<li><b>Round 1 is blind.</b> You can see everyone’s card except your own, and bid on that. When bidding ends, everyone’s card is turned over.</li>
-<li><b>Bid:</b> starting left of the dealer, everyone bids 0 to R hands. The dealer bids last and can’t make the bids add up to R.</li>
+<li><b>Round 1 is blind.</b> You can see everyone’s card except your own, and bid on that. When bidding ends, everyone’s card is turned over. Because it’s down to luck, the bids in round 1 are allowed to add up to 1.</li>
+<li><b>Bid:</b> starting left of the dealer, everyone bids 0 to R hands. From round 2 on, the dealer bids last and can’t make the bids add up to R.</li>
 <li><b>Play:</b> the first bidder leads. Follow the led suit if you can; otherwise play anything. Highest trump wins, else the highest card of the led suit (ace high). The winner leads the next hand.</li>
 <li><b>Score:</b> hit your bid exactly for 10 × bid (a bid of 0 made is 5). Miss by X and lose 10 × X. Highest total at the end wins.</li></ul></details>`;
 

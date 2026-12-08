@@ -74,9 +74,12 @@ export function newGame(players, names, total, rng = cryptoRng) {
   return st;
 }
 
-/** The bid the current bidder may not make (only the last bidder), or -1. */
+/**
+ * The bid the current bidder may not make (only the last bidder), or -1.
+ * Round 1 is exempt: it's blind, so its bids may add up to 1.
+ */
 export function forbiddenBid(st) {
-  if (st.phase !== 'bid') return -1;
+  if (st.phase !== 'bid' || isBlind(st)) return -1;
   const placed = st.bids.filter((b) => b >= 0);
   if (placed.length !== st.n - 1) return -1;
   const f = st.round - placed.reduce((a, b) => a + b, 0);
