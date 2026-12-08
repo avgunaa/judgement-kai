@@ -2,8 +2,8 @@
 // Each player's browser plays it on its own; it isn't synced between players.
 // Browsers may block sound that starts without a click, so a Play button appears if that happens.
 
-const VIDEO = 'ERX-U2tBEXs';
-const LIST = 'RDERX-U2tBEXs'; // the YouTube Mix this video starts
+// YouTube Music playlist: music.youtube.com/playlist?list=OLAK5uy_lFcm10yvi8qRycgNZCYYs8zRSVYamePy8
+const LIST = 'OLAK5uy_lFcm10yvi8qRycgNZCYYs8zRSVYamePy8';
 const VOLUME = 40;
 
 const store = {
@@ -88,8 +88,8 @@ async function createPlayer() {
   try { await loadApi(); } catch { paint('Music couldn’t load.'); return; }
   if (off || !dock) return;
   player = new window.YT.Player('yt-player', {
-    width: '100%', height: '100%', videoId: VIDEO,
-    playerVars: { list: LIST, listType: 'playlist', autoplay: 1, playsinline: 1, rel: 0 },
+    width: '100%', height: '100%',
+    playerVars: { list: LIST, listType: 'playlist', autoplay: 1, loop: 1, playsinline: 1, rel: 0 },
     events: {
       onReady: (e) => {
         if (muted) e.target.mute(); else { e.target.unMute(); e.target.setVolume(VOLUME); }
@@ -102,12 +102,12 @@ async function createPlayer() {
       },
       onStateChange: (e) => {
         if (e.data === 1) { q('[data-m=play]').hidden = true; errors = 0; paint(); }
-        // If the mix ends (or wasn't loaded as a list), start over.
-        if (e.data === 0) { try { if (!player.getPlaylist()) player.playVideo(); } catch { /* ignore */ } }
+        // When the playlist ends, start again from the first song.
+        if (e.data === 0) { try { player.playVideoAt(0); } catch { /* ignore */ } }
       },
       onError: () => {
         errors++;
-        if (errors > 3) { paint('This video can’t play here.'); return; }
+        if (errors > 3) { paint('This playlist can’t play here.'); return; }
         try { player.nextVideo(); } catch { /* ignore */ }
       },
     },
