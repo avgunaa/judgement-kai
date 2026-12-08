@@ -40,6 +40,11 @@ button.card { cursor: pointer; }
 button.card.ok { box-shadow: 0 0 0 3px var(--gold), 0 8px 16px rgba(0, 0, 0, .3); }
 button.card.ok:hover { transform: translateY(-8px); }
 .card.no { opacity: .42; }
+/* Cards you can queue while waiting, and the one you've queued */
+button.card.queue:hover { transform: translateY(-4px); }
+button.card.queue.pre, button.card.queue.pre:hover { transform: translateY(-12px); box-shadow: 0 0 0 3px #7cc4ff, 0 10px 18px rgba(0, 0, 0, .35); }
+button.card.queue.pre::after { content: 'Next'; position: absolute; left: 50%; bottom: -22px; transform: translateX(-50%); font: 800 11px/1.6 Figtree, sans-serif;
+  background: #7cc4ff; color: #0a2233; padding: 0 7px; border-radius: 6px; }
 .card.sm { width: 38px; height: 54px; border-radius: 6px; }
 .card.sm .ix { font-size: 11px; top: 3px; left: 4px; } .card.sm .pip { font-size: 18px; padding-top: 8px; }
 .card.back.sm { border-width: 2px; }
@@ -79,7 +84,6 @@ button.card.ok:hover { transform: translateY(-8px); }
 .seat .hold { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 4px; min-height: 0; }
 .seat .hold .card.sm.back { width: 14px; height: 20px; border-radius: 3px; border-width: 1px; margin-left: -6px; box-shadow: none; }
 .seat .hold .card.sm.back:first-child { margin-left: 0; }
-.seat .hold .count { font-size: 12px; color: var(--mute); margin-left: 4px; }
 .tag { display: inline-block; font-size: 11px; font-weight: 800; background: var(--gold); color: #2a2105; border-radius: 5px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
 
 .status { text-align: center; font-size: 18px; font-weight: 600; min-height: 28px; margin: 0; }

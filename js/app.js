@@ -16,7 +16,7 @@ const M = {
   view: 'home', // home | online | local
   net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
   uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
-  code: null, st: null, unsub: null, unsubR: null, watching: false, rounds: 0,
+  code: null, st: null, unsub: null, unsubR: null, pre: null, watching: false, rounds: 0,
   lnames: ['', ''], lrounds: 0, reveal: -1,
 };
 
@@ -26,7 +26,7 @@ function cardH(c, { cls = '', act = false, style = '' } = {}) {
   const inner = `<span class="ix">${esc(E.rankLabel(c))}<br>${E.SYM[s] || ''}</span><span class="pip">${E.SYM[s] || ''}</span>`;
   const k = `card${E.isRed(s) ? ' red' : ''} ${cls}`;
   return act
-    ? `<button class="${k}" data-act="play" data-c="${esc(c)}" aria-label="${esc(E.rankLabel(c) + ' of ' + E.SUIT_NAME[s])}" style="${style}">${inner}</button>`
+    ? `<button class="${k}" data-act="${act === true ? 'play' : act}" data-c="${esc(c)}" aria-label="${esc(E.rankLabel(c) + ' of ' + E.SUIT_NAME[s])}" style="${style}">${inner}</button>`
     : `<div class="${k}" style="${style}">${inner}</div>`;
 }
 const backH = (cls = '', style = '') => `<div class="card back ${cls}" style="${style}" aria-hidden="true"></div>`;
@@ -129,7 +129,7 @@ function tableH(st, me, anchor, pass) {
       // Blind round: you see everyone's card but your own. Nobody's card shows on the hand-over screen.
       hold = me >= 0 && i !== me ? cardH(st.hands[i][0], { cls: 'sm' }) : backH('sm', 'width:38px;height:54px');
     } else if (live && cnt && i !== me) {
-      hold = Array.from({ length: Math.min(cnt, 6) }, () => backH('sm')).join('') + `<span class="count">${cnt}</span>`;
+      hold = Array.from({ length: Math.min(cnt, 6) }, () => backH('sm')).join('');
     }
     const meta = st.bids[i] >= 0 ? `Bid ${st.bids[i]} · Won ${st.won[i]}` : st.phase === 'bid' ? (st.turn === i ? 'Bidding…' : 'No bid yet') : '';
     return `<div class="seat ${live && st.turn === i ? 'on' : ''}" data-p="${i}" style="${pos(i, narrow ? 38 : 46, 45)}">
@@ -164,7 +164,14 @@ function tableH(st, me, anchor, pass) {
       const led = st.trick.length ? E.suit(st.trick[0].c) : '';
       const follows = led && (st.hands[me] || []).some((c) => E.suit(c) === led);
       status = 'Your turn' + (!led ? ' · you lead' : follows ? ` · follow ${E.SYM[led]}` : ` · no ${E.SUIT_NAME[led]}, play anything`);
-    } else status = `Waiting for ${esc(nm(st.turn))}`;
+    } else {
+      status = `Waiting for ${esc(nm(st.turn))}`;
+      if (M.view === 'online' && me >= 0) {
+        status += M.pre
+          ? ` <span class="small mute">· your ${esc(E.rankLabel(M.pre) + E.SYM[E.suit(M.pre)])} plays automatically on your turn</span>`
+          : ' <span class="small mute">· tap a card to play it automatically on your turn</span>';
+      }
+    }
   } else {
     const last = st.hist[st.hist.length - 1];
     ctl = `<section class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Round ${last.r} results</h2>${balanceH(last.b, last.r)}</div><div class="scroll"><table><tr><th>Player</th><th>Bid</th><th>Won</th><th>Points</th><th>Total</th></tr>
@@ -188,7 +195,13 @@ function tableH(st, me, anchor, pass) {
       h += `<div class="hand">${backH()}<span class="small mute">Your card stays hidden until everyone has bid.</span></div>`;
     } else {
       const ok = st.phase === 'play' && st.turn === me && !M.busy ? E.legalCards(st, me) : null;
-      h += `<div class="hand" aria-label="Your hand">${(st.hands[me] || []).map((c) => (ok ? (ok.includes(c) ? cardH(c, { cls: 'ok', act: true }) : cardH(c, { cls: 'no' })) : cardH(c))).join('')}</div>`;
+      // Online, while someone else plays, you can tap a card to queue it for your turn.
+      const canQueue = !ok && M.view === 'online' && st.phase === 'play' && st.turn !== me;
+      h += `<div class="hand" aria-label="Your hand">${(st.hands[me] || []).map((c) => {
+        if (ok) return ok.includes(c) ? cardH(c, { cls: 'ok', act: true }) : cardH(c, { cls: 'no' });
+        if (canQueue) return cardH(c, { cls: 'queue' + (c === M.pre ? ' pre' : ''), act: 'pre' });
+        return cardH(c);
+      }).join('')}</div>`;
     }
   }
 
@@ -218,6 +231,7 @@ function render() {
     h = tableH(M.st, me, Math.max(me, 0), false);
   }
   $app.innerHTML = h;
+  autoPlay();
   // Only people seated at a table can send reactions.
   react.setAvailable(M.view === 'local' || (M.view === 'online' && !!M.st && (M.st.players || []).includes(M.uid)));
   if (fid) {
@@ -264,10 +278,33 @@ async function leave() {
     try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
   }
   music.stop();
-  Object.assign(M, { view: 'home', st: null, code: null, unsub: null, unsubR: null, err: '', note: '', reveal: -1 });
+  Object.assign(M, { view: 'home', st: null, code: null, unsub: null, unsubR: null, pre: null, err: '', note: '', reveal: -1 });
   render();
 }
+// Pre-selected card: play it as soon as it's your turn, if the rules allow it then.
+let autoTimer = 0;
+function autoPlay() {
+  if (M.view !== 'online' || !M.pre || !M.st) return;
+  const st = M.st, me = (st.players || []).indexOf(M.uid);
+  if (st.phase !== 'play' || me < 0 || !(st.hands[me] || []).includes(M.pre)) { M.pre = null; return; }
+  if (st.turn !== me || M.busy || autoTimer) return;
+  autoTimer = setTimeout(() => { // a short pause so the card before yours is seen landing
+    autoTimer = 0;
+    const s = M.st, m = s ? s.players.indexOf(M.uid) : -1, c = M.pre;
+    if (!c || !s || s.phase !== 'play' || s.turn !== m) return;
+    M.pre = null;
+    if (!E.legalCards(s, m).includes(c)) {
+      const led = E.suit(s.trick[0].c);
+      M.note = `Your pre-selected ${E.rankLabel(c)}${E.SYM[E.suit(c)]} couldn’t be played: you have to follow ${E.SUIT_NAME[led]}. Pick again.`;
+      render();
+      return;
+    }
+    move((x, mm) => E.play(x, mm, c));
+  }, 500);
+}
+
 function move(fn) {
+  M.note = '';
   if (M.view === 'local') {
     const s = JSON.parse(JSON.stringify(M.st));
     if (fn(s, s.turn)) { M.st = s; M.err = ''; render(); }
@@ -320,6 +357,7 @@ $app.addEventListener('click', (e) => {
     case 'reveal': M.reveal = M.st.turn; render(); break;
     case 'bid': { const v = Number(b.dataset.v); move((s, me) => E.bid(s, me, v)); break; }
     case 'play': { const c = b.dataset.c; move((s, me) => E.play(s, me, c)); break; }
+    case 'pre': { const c = b.dataset.c; M.pre = M.pre === c ? null : c; M.note = ''; render(); break; }
     case 'next': move((s) => E.nextRound(s)); break;
     case 'again': move((s) => E.playAgain(s)); break;
   }
