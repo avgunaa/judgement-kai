@@ -113,3 +113,7 @@ th:first-child, td:first-child { text-align: left; }
 @media (min-width: 1600px) {
   .music { position: fixed; right: 20px; bottom: 20px; z-index: 50; width: 268px; margin: 0; }
 }
+.music-nudge { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 60; max-width: calc(100vw - 24px);
+  font: 600 15px Figtree, sans-serif; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--gold); color: #2a2105; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateX(-50%) scale(1.04); } }
