@@ -68,6 +68,21 @@ function homeH() {
   </section>${RULES}`;
 }
 
+/* ---------- invite link: straight to the table ---------- */
+function inviteH() {
+  let body;
+  if (M.netState === 'connecting' || (M.busy && !M.err)) body = '<p class="mute">Finding the table…</p>';
+  else if (M.netState !== 'ready') body = '<p>Couldn’t connect to the game server. Check your connection and reload.</p>';
+  else {
+    body = `<div class="row"><label for="name">Your name</label><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" style="flex:1;max-width:240px"></div>
+      <div class="row" style="margin-top:12px"><button class="btn" data-act="join" ${M.busy ? 'disabled' : ''}>Join table ${esc(M.codeIn)}</button></div>`;
+  }
+  return `<h1 style="font-size:clamp(40px,7vw,64px)">Judgement</h1>
+  <p class="mute" style="margin:8px 0 0">You’re invited to table <b style="color:var(--ink);letter-spacing:.1em">${esc(M.codeIn)}</b>.</p>
+  ${errH()}<section class="panel">${body}</section>
+  <p class="small"><button class="btn ghost slim" data-act="home">Go to the home page instead</button></p>${RULES}`;
+}
+
 /* ---------- online lobby ---------- */
 function lobbyH(st) {
   const host = st.host === M.uid, n = st.players.length, maxR = E.maxRounds(Math.max(n, 2));
@@ -181,6 +196,7 @@ function render() {
   const f = document.activeElement, fid = f && f.id, fpos = f && f.selectionStart;
   let h;
   if (M.view === 'home') h = homeH();
+  else if (M.view === 'invite') h = inviteH();
   else if (M.view === 'local') {
     const st = M.st, live = st.phase === 'bid' || st.phase === 'play', pass = live && M.reveal !== st.turn;
     h = tableH(st, live && !pass ? st.turn : -1, live ? st.turn : 0, pass);
@@ -269,6 +285,11 @@ $app.addEventListener('click', (e) => {
     case 'copy': navigator.clipboard?.writeText(inviteLink()).then(() => { M.note = 'Link copied.'; render(); }, () => {}); break;
     case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length))); break;
     case 'leave': leave(); break;
+    case 'home':
+      try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
+      Object.assign(M, { view: 'home', err: '', note: '', codeIn: '' });
+      render();
+      break;
     case 'ladd': M.lnames.push(''); render(); break;
     case 'ldel': M.lnames.splice(Number(b.dataset.i), 1); render(); break;
     case 'lstart': {
@@ -288,6 +309,9 @@ $app.addEventListener('click', (e) => {
 });
 
 /* ---------- start ---------- */
+// Opened from an invite link (…/#ABCD)? Go straight to that table's join screen.
+const invited = location.hash.slice(1).toUpperCase();
+if (configured && /^[A-Z]{4}$/.test(invited)) Object.assign(M, { view: 'invite', codeIn: invited });
 render();
 if (configured) {
   (async () => {
@@ -299,12 +323,10 @@ if (configured) {
       console.error(e);
       M.netState = 'failed';
     }
-    const code = location.hash.slice(1).toUpperCase();
-    if (M.netState === 'ready' && /^[A-Z]{4}$/.test(code) && M.view === 'home') {
-      M.codeIn = code;
-      if (M.name.trim()) guard(async () => enterOnline(code, await M.net.joinTable(code, M.name.trim())));
-      else M.note = `Type your name and press Join to sit at table ${code}.`;
-    }
-    if (M.view === 'home') render();
+    // Invite link and a name from last time: sit down without any clicks.
+    if (M.netState === 'ready' && M.view === 'invite' && M.name.trim()) {
+      const code = M.codeIn;
+      guard(async () => enterOnline(code, await M.net.joinTable(code, M.name.trim())));
+    } else if (M.view === 'home' || M.view === 'invite') render();
   })();
 }
