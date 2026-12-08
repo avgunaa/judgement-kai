@@ -1,0 +1,11 @@
+{
+  "name": "judgement",
+  "version": "1.0.0",
+  "description": "Judgement: a multiplayer trick-taking card game for friends, built on Firebase.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "npx --yes serve -l 8080 ."
+  }
+}

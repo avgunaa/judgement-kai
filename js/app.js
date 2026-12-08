@@ -1,0 +1,306 @@
+// Judgement UI: home screen, online lobby, the table, and one-device mode.
+import * as E from './engine.js';
+import { firebaseConfig } from './firebase-config.js';
+
+const $app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+const configured = !!(firebaseConfig && firebaseConfig.apiKey && !/^PASTE/.test(firebaseConfig.apiKey));
+
+const M = {
+  view: 'home', // home | online | local
+  net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
+  uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
+  code: null, st: null, unsub: null, watching: false, rounds: 0,
+  lnames: ['', ''], lrounds: 0, reveal: -1,
+};
+
+/* ---------- small renderers ---------- */
+function cardH(c, { cls = '', act = false, style = '' } = {}) {
+  const s = E.suit(c);
+  const inner = `<span class="ix">${esc(E.rankLabel(c))}<br>${E.SYM[s] || ''}</span><span class="pip">${E.SYM[s] || ''}</span>`;
+  const k = `card${E.isRed(s) ? ' red' : ''} ${cls}`;
+  return act
+    ? `<button class="${k}" data-act="play" data-c="${esc(c)}" aria-label="${esc(E.rankLabel(c) + ' of ' + E.SUIT_NAME[s])}" style="${style}">${inner}</button>`
+    : `<div class="${k}" style="${style}">${inner}</div>`;
+}
+const backH = (cls = '', style = '') => `<div class="card back ${cls}" style="${style}" aria-hidden="true"></div>`;
+
+const RULES = `<details class="panel"><summary>How to play</summary><ul>
+<li>Round R deals R cards each. Trump goes Clubs, Diamonds, Hearts, Spades and repeats. The dealer moves one seat each round. There are min(10, 52 ÷ players) rounds.</li>
+<li><b>Round 1 is blind.</b> You can see everyone’s card except your own, and bid on that. When bidding ends, everyone’s card is turned over.</li>
+<li><b>Bid:</b> starting left of the dealer, everyone bids 0 to R hands. The dealer bids last and can’t make the bids add up to R.</li>
+<li><b>Play:</b> the first bidder leads. Follow the led suit if you can; otherwise play anything. Highest trump wins, else the highest card of the led suit (ace high). The winner leads the next hand.</li>
+<li><b>Score:</b> hit your bid exactly for 10 × bid (a bid of 0 made is 5). Miss by X and lose 10 × X. Highest total at the end wins.</li></ul></details>`;
+
+const errH = () => (M.err ? `<div class="err" role="alert">${esc(M.err)}</div>` : '') + (M.note ? `<div class="note">${esc(M.note)}</div>` : '');
+
+/* ---------- home ---------- */
+function homeH() {
+  const fan = ['14C', '14D', '14H', '14S'].map((c, i) => cardH(c, { style: `transform:translateX(-50%) rotate(${i * 14 - 21}deg)` })).join('');
+  let online;
+  if (M.netState === 'off') {
+    online = `<p class="small mute">Online play isn’t set up yet: add your Firebase settings to <code>js/firebase-config.js</code> (see the README).</p>`;
+  } else if (M.netState === 'connecting') {
+    online = '<p class="mute">Connecting…</p>';
+  } else if (M.netState === 'failed') {
+    online = '<p class="small mute">Couldn’t connect to the game server. Check your connection and reload.</p>';
+  } else {
+    online = `<p class="small mute">Start a table and send your friends the link or the four-letter code.</p>
+      <div class="row"><label for="name">Your name</label><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Priya" autocomplete="nickname" style="flex:1;max-width:240px"></div>
+      <div class="row" style="margin-top:10px"><button class="btn" data-act="create" ${M.busy ? 'disabled' : ''}>Start a table</button>
+      <span class="mute">or</span><input id="code" maxlength="4" placeholder="Code" value="${esc(M.codeIn)}" style="width:110px;text-transform:uppercase" autocomplete="off">
+      <button class="btn ghost" data-act="join" ${M.busy ? 'disabled' : ''}>Join</button></div>`;
+  }
+  const maxL = E.maxRounds(M.lnames.length);
+  return `<div class="hero"><div><h1>Judgement</h1><p class="mute" style="margin:10px 0 0">Bid how many hands you’ll win, then win exactly that many. Two to eight players.</p></div><div class="fan">${fan}</div></div>
+  ${errH()}
+  <section class="panel"><h2>Play online with friends</h2>${online}</section>
+  <section class="panel"><h2>Pass one device around</h2><p class="small mute">Each player’s cards stay hidden until they tap to see them.</p>
+    ${M.lnames.map((v, i) => `<div class="row" style="margin-top:8px"><input class="lname" data-i="${i}" value="${esc(v)}" placeholder="Player ${i + 1}" maxlength="16" style="flex:1" aria-label="Player ${i + 1} name">
+      <button class="btn ghost" data-act="ldel" data-i="${i}" ${M.lnames.length <= 2 ? 'disabled' : ''} aria-label="Remove player ${i + 1}">✕</button></div>`).join('')}
+    <div class="row" style="margin-top:12px"><label for="lrounds">Rounds</label><input id="lrounds" type="number" min="1" max="${maxL}" value="${Math.min(M.lrounds || maxL, maxL)}" style="width:90px"><span class="small mute">up to ${maxL}</span></div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" data-act="ladd" ${M.lnames.length >= E.MAX_PLAYERS ? 'disabled' : ''}>Add player</button><button class="btn" data-act="lstart">Deal</button></div>
+  </section>${RULES}`;
+}
+
+/* ---------- online lobby ---------- */
+function lobbyH(st) {
+  const host = st.host === M.uid, n = st.players.length, maxR = E.maxRounds(Math.max(n, 2));
+  return `<div class="bar"><h2>Table ${esc(M.code)}</h2><button class="btn ghost slim" data-act="leave">Leave</button></div>
+  ${errH()}
+  <section class="panel"><p style="margin-top:0">Friends join with code <b style="font-size:24px;letter-spacing:.12em">${esc(M.code)}</b> or this link:</p>
+    <div class="row"><input readonly value="${esc(inviteLink())}" style="flex:1" aria-label="Invite link"><button class="btn ghost" data-act="copy">Copy link</button></div></section>
+  <section class="panel"><h2>${n} at the table</h2><ul>${st.players.map((id, i) => `<li>${esc(st.names[i] || 'Player ' + (i + 1))}${id === M.uid ? ' (you)' : ''}${id === st.host ? ' <span class="tag">HOST</span>' : ''}</li>`).join('')}</ul>
+    ${host ? `<div class="row"><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="${maxR}" value="${Math.min(M.rounds || maxR, maxR)}" style="width:90px"><span class="small mute">up to ${maxR} with ${Math.max(n, 2)} players</span></div>
+      <div class="row" style="margin-top:12px"><button class="btn" data-act="start" ${n < 2 || M.busy ? 'disabled' : ''}>Deal the first round</button>
+      <span class="small mute">${n < 2 ? 'Waiting for at least one more player' : 'Seats go in joining order; the first dealer is picked at random'}</span></div>`
+    : '<p class="mute">Waiting for the host to deal…</p>'}</section>${RULES}`;
+}
+
+/* ---------- the table ---------- */
+// me: whose cards this screen may show (-1 for nobody). anchor: who sits at the bottom.
+function tableH(st, me, anchor, pass) {
+  const n = st.n, R = st.round, live = st.phase === 'bid' || st.phase === 'play', blind = E.isBlind(st);
+  const nm = (i) => st.names[i] || 'Player ' + (i + 1);
+  const you = (i) => (M.view === 'online' && st.players[i] === M.uid ? ' (you)' : '');
+  const pos = (i, rx, ry) => {
+    const a = ((90 + ((i - anchor + n) % n) * 360 / n) * Math.PI) / 180;
+    return `left:${(50 + rx * Math.cos(a)).toFixed(2)}%;top:${(50 + ry * Math.sin(a)).toFixed(2)}%`;
+  };
+
+  let h = `<div class="bar"><h2>Round ${R} <span class="mute" style="font-size:20px">of ${st.total}</span></h2>
+    <span class="trump ${E.isRed(st.trump) ? 'red' : ''}">Trump <b>${E.SYM[st.trump]}</b> ${E.SUIT_NAME[st.trump]}</span>
+    <span class="row">${M.view === 'online' ? `<span class="small mute">Table ${esc(M.code)}</span>` : ''}<button class="btn ghost slim" data-act="leave">Leave</button></span></div>${errH()}`;
+
+  // Seats around the table
+  const seats = st.scores.map((score, i) => {
+    const cnt = (st.hands[i] || []).length;
+    let hold = '';
+    if (blind && st.phase === 'bid') {
+      // Blind round: you see everyone's card but your own. Nobody's card shows on the hand-over screen.
+      hold = me >= 0 && i !== me ? cardH(st.hands[i][0], { cls: 'sm' }) : backH('sm', 'width:38px;height:54px');
+    } else if (live && cnt && i !== me) {
+      hold = Array.from({ length: Math.min(cnt, 6) }, () => backH('sm')).join('') + `<span class="count">${cnt}</span>`;
+    }
+    const meta = st.bids[i] >= 0 ? `Bid ${st.bids[i]} · Won ${st.won[i]}` : st.phase === 'bid' ? (st.turn === i ? 'Bidding…' : 'No bid yet') : '';
+    return `<div class="seat ${live && st.turn === i ? 'on' : ''}" style="${pos(i, 46, 45)}">
+      <div class="nm">${esc(nm(i))}${esc(you(i))}${st.dealer === i ? '<span class="tag" title="Dealer">D</span>' : ''}</div>
+      <div class="meta">${meta}</div><div class="sc">${score}</div>${hold ? `<div class="hold">${hold}</div>` : ''}</div>`;
+  }).join('');
+
+  // Cards on the table, each in front of the player who played it
+  const shown = st.trick.length ? st.trick : st.last ? st.last.cards : [];
+  const winner = !st.trick.length && st.last ? st.last.w : -1;
+  const played = shown.map((t) => cardH(t.c, { cls: 'played' + (t.p === winner ? ' win' : ''), style: pos(t.p, 22, 21) })).join('');
+  const sum = st.bids.filter((b) => b >= 0).reduce((a, b) => a + b, 0);
+  const centre = winner >= 0 ? `${esc(nm(winner))} took the hand` : st.phase === 'bid' ? `Bids ${sum} of ${R}` : st.trick.length ? `Lead: ${E.SYM[E.suit(st.trick[0].c)]}` : '';
+  h += `<div class="table"><div class="felt"></div><div class="centre">${centre}</div>${played}${seats}</div>`;
+
+  // Status and controls
+  let status = '', ctl = '';
+  if (pass) {
+    status = `Hand the device to ${esc(nm(st.turn))}`;
+    ctl = `<div class="bids"><button class="btn" data-act="reveal">I’m ${esc(nm(st.turn))}, show my ${blind ? 'table' : 'cards'}</button></div>`;
+  } else if (st.phase === 'bid') {
+    status = st.turn === me ? 'Your bid' : `Waiting for ${esc(nm(st.turn))} to bid`;
+    if (blind && st.turn === me) status += ' <span class="small mute">· you can’t see your own card</span>';
+    if (st.turn === me) {
+      const f = E.forbiddenBid(st);
+      ctl = `<div class="bids">${Array.from({ length: R + 1 }, (_, b) => `<button class="btn ${b === f ? 'ghost' : ''}" data-act="bid" data-v="${b}" ${b === f || M.busy ? 'disabled' : ''}>${b}</button>`).join('')}</div>`
+        + (f >= 0 ? `<p class="small mute" style="text-align:center">As dealer you can’t bid ${f}: the bids can’t add up to ${R}.</p>` : '');
+    }
+  } else if (st.phase === 'play') {
+    if (st.turn === me) {
+      const led = st.trick.length ? E.suit(st.trick[0].c) : '';
+      const follows = led && (st.hands[me] || []).some((c) => E.suit(c) === led);
+      status = 'Your turn' + (!led ? ' · you lead' : follows ? ` · follow ${E.SYM[led]}` : ` · no ${E.SUIT_NAME[led]}, play anything`);
+    } else status = `Waiting for ${esc(nm(st.turn))}`;
+  } else {
+    const last = st.hist[st.hist.length - 1];
+    ctl = `<section class="panel"><h2>Round ${last.r} results</h2><div class="scroll"><table><tr><th>Player</th><th>Bid</th><th>Won</th><th>Points</th><th>Total</th></tr>
+      ${last.d.map((d, i) => `<tr><td>${esc(nm(i))}</td><td>${last.b[i]}</td><td>${last.w[i]}</td><td class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</td><td>${st.scores[i]}</td></tr>`).join('')}</table></div>`;
+    const canAct = M.view === 'local' || me >= 0;
+    if (st.phase === 'done') {
+      if (last.r === 1) status = 'Everyone’s card is turned over';
+      ctl += `<div class="bids"><button class="btn" data-act="next" ${!canAct || M.busy ? 'disabled' : ''}>Deal round ${R + 1} · ${esc(nm((st.dealer + 1) % n))} deals</button></div></section>`;
+    } else {
+      const w = E.leaders(st).map(nm);
+      status = `${esc(w.join(' and '))} ${w.length > 1 ? 'tie' : 'wins'} with ${Math.max(...st.scores)} points`;
+      ctl += `<div class="bids"><button class="btn" data-act="again" ${!canAct || M.busy ? 'disabled' : ''}>Play again</button></div></section>`;
+    }
+  }
+  if (M.view === 'online' && me < 0) status += ' <span class="small mute">· you’re watching</span>';
+  h += `<p class="status" aria-live="polite">${status}</p>${ctl}`;
+
+  // Your hand
+  if (me >= 0 && !pass && live) {
+    if (blind) {
+      h += `<div class="hand">${backH()}<span class="small mute">Your card stays hidden until everyone has bid.</span></div>`;
+    } else {
+      const ok = st.phase === 'play' && st.turn === me && !M.busy ? E.legalCards(st, me) : null;
+      h += `<div class="hand" aria-label="Your hand">${(st.hands[me] || []).map((c) => (ok ? (ok.includes(c) ? cardH(c, { cls: 'ok', act: true }) : cardH(c, { cls: 'no' })) : cardH(c))).join('')}</div>`;
+    }
+  }
+
+  if (st.hist.length) {
+    h += `<details class="panel"><summary>Scoreboard</summary><div class="scroll"><table><tr><th>Round</th>${st.names.map((x, i) => `<th>${esc(nm(i))}</th>`).join('')}</tr>
+      ${st.hist.map((r) => `<tr><td>${r.r} ${E.SYM[r.t]}</td>${r.d.map((d, i) => `<td><span class="small mute">${r.b[i]}/${r.w[i]}</span> <span class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</span></td>`).join('')}</tr>`).join('')}
+      <tr><th>Total</th>${st.scores.map((s) => `<th>${s}</th>`).join('')}</tr></table></div><p class="small mute">Each cell is bid/won, then that round’s points.</p></details>`;
+  }
+  return h + RULES;
+}
+
+/* ---------- render ---------- */
+function render() {
+  // Keep focus and typing position across re-renders (other players' moves re-render the page).
+  const f = document.activeElement, fid = f && f.id, fpos = f && f.selectionStart;
+  let h;
+  if (M.view === 'home') h = homeH();
+  else if (M.view === 'local') {
+    const st = M.st, live = st.phase === 'bid' || st.phase === 'play', pass = live && M.reveal !== st.turn;
+    h = tableH(st, live && !pass ? st.turn : -1, live ? st.turn : 0, pass);
+  } else if (!M.st) {
+    h = `<div class="bar"><h2>Table ${esc(M.code)}</h2><button class="btn ghost slim" data-act="leave">Leave</button></div>${errH() || '<p class="mute">Reaching the table…</p>'}`;
+  } else if (M.st.phase === 'lobby') h = lobbyH(M.st);
+  else {
+    const me = M.st.players.indexOf(M.uid);
+    h = tableH(M.st, me, Math.max(me, 0), false);
+  }
+  $app.innerHTML = h;
+  if (fid) {
+    const el = document.getElementById(fid);
+    if (el) { el.focus(); try { if (fpos != null) el.setSelectionRange(fpos, fpos); } catch { /* number inputs */ } }
+  }
+}
+
+/* ---------- actions ---------- */
+const inviteLink = () => location.origin + location.pathname + '#' + M.code;
+const errText = (e) => {
+  if (e && ['missing', 'full', 'illegal', 'busy'].includes(e.code)) return e.message;
+  if (e && e.code === 'permission-denied') return 'The server refused that change. Check that the rules in firestore.rules are published in Firebase.';
+  return 'Connection problem. Try again in a moment.';
+};
+async function guard(fn) {
+  if (M.busy) return;
+  M.busy = true; M.err = ''; render();
+  try { await fn(); } catch (e) { console.error(e); M.err = errText(e); } finally { M.busy = false; render(); }
+}
+const needName = () => {
+  M.name = M.name.trim();
+  if (!M.name) { M.err = 'Type your name first so your friends know who you are.'; render(); document.getElementById('name')?.focus(); return true; }
+  store.set('judgement.name', M.name);
+  return false;
+};
+function enterOnline(code, seat) {
+  Object.assign(M, { view: 'online', code, st: null, err: '', note: seat === 'watching' ? 'That game has already started, so you’re watching.' : '' });
+  try { history.replaceState(null, '', '#' + code); } catch { /* ignore */ }
+  M.unsub = M.net.watch(code, (st) => { M.st = st; if (!st) M.err = 'This table has closed.'; render(); },
+    (e) => { M.err = errText(e); render(); });
+  render();
+}
+async function leave() {
+  if (M.view === 'online') {
+    if (M.unsub) M.unsub();
+    if (M.st && M.st.phase === 'lobby') M.net.leaveLobby(M.code).catch(() => {});
+    try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
+  }
+  Object.assign(M, { view: 'home', st: null, code: null, unsub: null, err: '', note: '', reveal: -1 });
+  render();
+}
+function move(fn) {
+  if (M.view === 'local') {
+    const s = JSON.parse(JSON.stringify(M.st));
+    if (fn(s, s.turn)) { M.st = s; M.err = ''; render(); }
+    return;
+  }
+  guard(() => M.net.apply(M.code, (s) => fn(s, s.players.indexOf(M.uid))));
+}
+
+$app.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.id === 'name') M.name = t.value;
+  else if (t.id === 'code') M.codeIn = t.value.toUpperCase();
+  else if (t.id === 'rounds') M.rounds = Number(t.value) || 0;
+  else if (t.id === 'lrounds') M.lrounds = Number(t.value) || 0;
+  else if (t.classList.contains('lname')) M.lnames[Number(t.dataset.i)] = t.value;
+});
+$app.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'code') $app.querySelector('[data-act=join]')?.click();
+});
+$app.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  switch (b.dataset.act) {
+    case 'create': if (!needName()) guard(async () => enterOnline(await M.net.createTable(M.name), 'seated')); break;
+    case 'join': {
+      if (needName()) break;
+      const code = M.codeIn.trim().toUpperCase();
+      if (!/^[A-Z]{4}$/.test(code)) { M.err = 'Enter the four-letter table code.'; render(); break; }
+      guard(async () => enterOnline(code, await M.net.joinTable(code, M.name)));
+      break;
+    }
+    case 'copy': navigator.clipboard?.writeText(inviteLink()).then(() => { M.note = 'Link copied.'; render(); }, () => {}); break;
+    case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length))); break;
+    case 'leave': leave(); break;
+    case 'ladd': M.lnames.push(''); render(); break;
+    case 'ldel': M.lnames.splice(Number(b.dataset.i), 1); render(); break;
+    case 'lstart': {
+      const names = M.lnames.map((v, i) => v.trim() || 'Player ' + (i + 1));
+      M.st = E.newGame(names.map((_, i) => 'local' + i), names, M.lrounds || E.maxRounds(names.length));
+      Object.assign(M, { view: 'local', reveal: -1, err: '', note: '' });
+      render();
+      break;
+    }
+    case 'reveal': M.reveal = M.st.turn; render(); break;
+    case 'bid': { const v = Number(b.dataset.v); move((s, me) => E.bid(s, me, v)); break; }
+    case 'play': { const c = b.dataset.c; move((s, me) => E.play(s, me, c)); break; }
+    case 'next': move((s) => E.nextRound(s)); break;
+    case 'again': move((s) => E.playAgain(s)); break;
+  }
+});
+
+/* ---------- start ---------- */
+render();
+if (configured) {
+  (async () => {
+    try {
+      M.net = await import('./net.js');
+      M.uid = await M.net.connect();
+      M.netState = 'ready';
+    } catch (e) {
+      console.error(e);
+      M.netState = 'failed';
+    }
+    const code = location.hash.slice(1).toUpperCase();
+    if (M.netState === 'ready' && /^[A-Z]{4}$/.test(code) && M.view === 'home') {
+      M.codeIn = code;
+      if (M.name.trim()) guard(async () => enterOnline(code, await M.net.joinTable(code, M.name.trim())));
+      else M.note = `Type your name and press Join to sit at table ${code}.`;
+    }
+    if (M.view === 'home') render();
+  })();
+}

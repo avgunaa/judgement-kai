@@ -1,0 +1,169 @@
+// Judgement rules engine.
+// Pure functions over a plain JSON game state, so the same code runs in the
+// browser, in the one-device mode, inside a Firestore transaction and in tests.
+//
+// Cards are strings: rank (2-14, where 11=J 12=Q 13=K 14=A) followed by a suit
+// letter, e.g. "14S" is the ace of spades and "10H" the ten of hearts.
+
+export const SUITS = ['C', 'D', 'H', 'S']; // trump rotation order
+export const SYM = { C: '♣', D: '♦', H: '♥', S: '♠' };
+export const SUIT_NAME = { C: 'Clubs', D: 'Diamonds', H: 'Hearts', S: 'Spades' };
+const FACE = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+const HAND_ORDER = { S: 0, H: 1, C: 2, D: 3 }; // alternate colours when sorting a hand
+
+export const rank = (c) => Number(String(c).slice(0, -1));
+export const suit = (c) => String(c).slice(-1);
+export const rankLabel = (c) => FACE[rank(c)] || String(rank(c));
+export const isRed = (s) => s === 'D' || s === 'H';
+export const sortHand = (a, b) => HAND_ORDER[suit(a)] - HAND_ORDER[suit(b)] || rank(b) - rank(a);
+
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 8;
+
+/** Number of rounds for n players: min(10, floor(52 / n)). */
+export const maxRounds = (n) => Math.min(10, Math.floor(52 / n));
+
+/** Round 1 is the blind round: you see everyone's card but your own. */
+export const isBlind = (st) => st.round === 1;
+
+const cryptoRng = (n) => {
+  const a = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(a);
+  return a[0] % n;
+};
+
+export function freshDeck() {
+  const d = [];
+  for (const s of SUITS) for (let r = 2; r <= 14; r++) d.push(r + s);
+  return d;
+}
+
+/** Deal round st.round: shuffle, deal R cards each, set trump, open bidding. */
+export function deal(st, rng = cryptoRng) {
+  const { n, round: R } = st;
+  const d = freshDeck();
+  for (let i = d.length - 1; i > 0; i--) {
+    const j = rng(i + 1);
+    [d[i], d[j]] = [d[j], d[i]];
+  }
+  st.trump = SUITS[(R - 1) % 4];
+  st.hands = [];
+  for (let i = 0; i < n; i++) st.hands.push(d.slice(i * R, i * R + R).sort(sortHand));
+  st.bids = Array(n).fill(-1); // -1 = not bid yet
+  st.won = Array(n).fill(0);
+  st.first = (st.dealer + 1) % n; // first bidder, and leads the first hand
+  st.turn = st.first;
+  st.phase = 'bid';
+  st.trick = []; // [{p, c}] cards on the table this hand
+  st.last = null; // {cards, w} the hand just finished, for display
+}
+
+/**
+ * New game for players (array of ids) with display names.
+ * total defaults to maxRounds(n); the dealer is picked at random.
+ */
+export function newGame(players, names, total, rng = cryptoRng) {
+  const n = players.length;
+  if (n < MIN_PLAYERS || n > MAX_PLAYERS) throw new Error('Judgement needs 2 to 8 players');
+  const st = {
+    v: 2, n, players: players.slice(), names: names.slice(),
+    total: Math.max(1, Math.min(total || maxRounds(n), maxRounds(n))),
+    round: 1, dealer: rng(n), scores: Array(n).fill(0), hist: [], seq: 0,
+  };
+  deal(st, rng);
+  return st;
+}
+
+/** The bid the current bidder may not make (only the last bidder), or -1. */
+export function forbiddenBid(st) {
+  if (st.phase !== 'bid') return -1;
+  const placed = st.bids.filter((b) => b >= 0);
+  if (placed.length !== st.n - 1) return -1;
+  const f = st.round - placed.reduce((a, b) => a + b, 0);
+  return f >= 0 && f <= st.round ? f : -1;
+}
+
+/** Player p bids b. Returns false (and changes nothing) if not allowed. */
+export function bid(st, p, b) {
+  if (st.phase !== 'bid' || st.turn !== p) return false;
+  if (!Number.isInteger(b) || b < 0 || b > st.round || b === forbiddenBid(st)) return false;
+  st.bids[p] = b;
+  if (st.bids.some((x) => x < 0)) {
+    st.turn = (p + 1) % st.n;
+    return true;
+  }
+  st.phase = 'play';
+  st.turn = st.first;
+  if (isBlind(st)) {
+    // Blind round: nobody chooses anything, everyone turns over their one card.
+    for (let k = 0; k < st.n; k++) play(st, st.turn, st.hands[st.turn][0]);
+  }
+  return true;
+}
+
+/** Cards player p may play now: must follow the led suit if they can. */
+export function legalCards(st, p) {
+  const hand = st.hands[p] || [];
+  if (!st.trick.length) return hand.slice();
+  const led = suit(st.trick[0].c);
+  const follow = hand.filter((c) => suit(c) === led);
+  return follow.length ? follow : hand.slice();
+}
+
+/** Does card a beat card b, given b is the current best (led suit or trump)? */
+export const beats = (a, b, trump) => (suit(a) === suit(b) ? rank(a) > rank(b) : suit(a) === trump);
+
+export function trickWinner(trick, trump) {
+  let best = trick[0];
+  for (const t of trick) if (beats(t.c, best.c, trump)) best = t;
+  return best.p;
+}
+
+/** Points for a round: 10 x bid if exact (5 for a made 0), else -10 per hand off. */
+export const roundPoints = (bidN, wonN) =>
+  bidN === wonN ? (bidN === 0 ? 5 : 10 * bidN) : -10 * Math.abs(bidN - wonN);
+
+/** Player p plays card c. Returns false if not allowed. */
+export function play(st, p, c) {
+  if (st.phase !== 'play' || st.turn !== p || !legalCards(st, p).includes(c)) return false;
+  st.hands[p] = st.hands[p].filter((x) => x !== c);
+  st.trick.push({ p, c });
+  if (st.trick.length < st.n) {
+    st.turn = (p + 1) % st.n;
+    return true;
+  }
+  const w = trickWinner(st.trick, st.trump);
+  st.won[w]++;
+  st.last = { cards: st.trick, w };
+  st.trick = [];
+  st.turn = w;
+  if (st.hands.every((h) => !h.length)) {
+    const d = st.bids.map((b, i) => roundPoints(b, st.won[i]));
+    d.forEach((x, i) => { st.scores[i] += x; });
+    st.hist.push({ r: st.round, t: st.trump, b: st.bids.slice(), w: st.won.slice(), d });
+    st.phase = st.round >= st.total ? 'over' : 'done';
+  }
+  return true;
+}
+
+export function nextRound(st, rng = cryptoRng) {
+  if (st.phase !== 'done') return false;
+  st.round++;
+  st.dealer = (st.dealer + 1) % st.n;
+  deal(st, rng);
+  return true;
+}
+
+export function playAgain(st, rng = cryptoRng) {
+  if (st.phase !== 'over') return false;
+  const g = newGame(st.players, st.names, st.total, rng);
+  g.seq = st.seq;
+  Object.assign(st, g);
+  return true;
+}
+
+/** Indexes of the leader(s) by score. */
+export const leaders = (st) => {
+  const top = Math.max(...st.scores);
+  return st.scores.map((s, i) => (s === top ? i : -1)).filter((i) => i >= 0);
+};

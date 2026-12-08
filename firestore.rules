@@ -1,0 +1,43 @@
+rules_version = '2';
+
+// Judgement: one document per table at games/{CODE}.
+// Paste this into Firebase console → Firestore Database → Rules, then Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /games/{code} {
+      function signedIn() { return request.auth != null; }
+      function before() { return resource.data; }
+      function after() { return request.resource.data; }
+      function isPlayer() { return request.auth.uid in before().players; }
+
+      // Anyone signed in (players use anonymous sign-in) can look up a table by its code.
+      allow read: if signedIn();
+
+      // Creating a table: a lobby with yourself as host and only player.
+      allow create: if signedIn()
+        && code.matches('^[A-Z]{4}$')
+        && after().phase == 'lobby'
+        && after().host == request.auth.uid
+        && after().players == [request.auth.uid];
+
+      allow update: if signedIn()
+        && after().host == before().host
+        && after().players.size() <= 8
+        && (
+          // Joining a lobby: add exactly yourself.
+          (before().phase == 'lobby' && after().phase == 'lobby'
+            && !isPlayer()
+            && after().players.size() == before().players.size() + 1
+            && after().players.hasAll(before().players)
+            && request.auth.uid in after().players)
+          ||
+          // Players run the game. Seats are fixed once it starts, and only the host deals the first round.
+          (isPlayer()
+            && (before().phase == 'lobby' || after().players == before().players)
+            && (before().phase != 'lobby' || after().phase == 'lobby' || request.auth.uid == before().host))
+        );
+
+      allow delete: if signedIn() && before().host == request.auth.uid;
+    }
+  }
+}

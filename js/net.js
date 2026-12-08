@@ -1,0 +1,126 @@
+// Firebase layer: anonymous sign-in plus one Firestore document per table at
+// games/{CODE}. Every move runs in a transaction, so two players acting at the
+// same moment can never overwrite each other.
+import * as E from './engine.js';
+import { firebaseConfig } from './firebase-config.js';
+
+const SDK = 'https://www.gstatic.com/firebasejs/13.2.0/';
+let fs, db;
+export let uid = null;
+
+const fail = (code, message) => Object.assign(new Error(message), { code });
+
+export async function connect() {
+  const [appM, authM, fsM] = await Promise.all([
+    import(SDK + 'firebase-app.js'),
+    import(SDK + 'firebase-auth.js'),
+    import(SDK + 'firebase-firestore.js'),
+  ]);
+  fs = fsM;
+  const app = appM.initializeApp(firebaseConfig);
+  const auth = authM.getAuth(app);
+  db = fs.initializeFirestore(app, { ignoreUndefinedProperties: true });
+  await auth.authStateReady(); // reuse the same anonymous player after a reload
+  if (!auth.currentUser) await authM.signInAnonymously(auth);
+  uid = auth.currentUser.uid;
+  return uid;
+}
+
+const ref = (code) => fs.doc(db, 'games', code);
+
+// Firestore can't store an array inside an array, so hands go in as a map
+// {"0": [...], "1": [...]} and come back out as an array.
+const toDb = (st) => (Array.isArray(st.hands)
+  ? { ...st, hands: Object.fromEntries(st.hands.map((h, i) => [String(i), h])) } : st);
+const fromDb = (d) => {
+  if (!d) return null;
+  const st = JSON.parse(JSON.stringify(d));
+  if (st.hands && !Array.isArray(st.hands)) st.hands = Array.from({ length: st.n }, (_, i) => st.hands[i] || []);
+  return st;
+};
+
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const makeCode = () => {
+  const a = new Uint32Array(4);
+  crypto.getRandomValues(a);
+  return Array.from(a, (x) => LETTERS[x % LETTERS.length]).join('');
+};
+
+export async function createTable(name) {
+  for (let k = 0; k < 6; k++) {
+    const code = makeCode();
+    try {
+      await fs.runTransaction(db, async (tx) => {
+        if ((await tx.get(ref(code))).exists()) throw fail('taken', 'Code taken');
+        const now = Date.now();
+        tx.set(ref(code), { phase: 'lobby', host: uid, players: [uid], names: [name], created: now, updated: now });
+      });
+      return code;
+    } catch (e) {
+      if (e.code !== 'taken') throw e;
+    }
+  }
+  throw fail('busy', 'Couldn’t find a free table code. Try again.');
+}
+
+/** Sit at a table, or watch if the game has already started. Returns 'seated' or 'watching'. */
+export function joinTable(code, name) {
+  return fs.runTransaction(db, async (tx) => {
+    const s = await tx.get(ref(code));
+    if (!s.exists()) throw fail('missing', `There’s no table with code ${code}.`);
+    const d = s.data();
+    const i = d.players.indexOf(uid);
+    if (i >= 0) {
+      if (name && d.names[i] !== name) {
+        const names = d.names.slice();
+        names[i] = name;
+        tx.update(ref(code), { names, updated: Date.now() });
+      }
+      return 'seated';
+    }
+    if (d.phase !== 'lobby') return 'watching';
+    if (d.players.length >= E.MAX_PLAYERS) throw fail('full', 'That table is full: 8 players at most.');
+    tx.update(ref(code), { players: [...d.players, uid], names: [...d.names, name], updated: Date.now() });
+    return 'seated';
+  });
+}
+
+/** Leave a table that hasn't started. If the host leaves, the table closes. */
+export function leaveLobby(code) {
+  return fs.runTransaction(db, async (tx) => {
+    const s = await tx.get(ref(code));
+    if (!s.exists()) return;
+    const d = s.data();
+    if (d.phase !== 'lobby' || !d.players.includes(uid)) return;
+    if (d.host === uid) { tx.delete(ref(code)); return; }
+    const keep = d.players.map((p, i) => (p === uid ? -1 : i)).filter((i) => i >= 0);
+    tx.update(ref(code), { players: keep.map((i) => d.players[i]), names: keep.map((i) => d.names[i]), updated: Date.now() });
+  });
+}
+
+export function startGame(code, rounds) {
+  return fs.runTransaction(db, async (tx) => {
+    const s = await tx.get(ref(code));
+    const d = s.data();
+    if (!d || d.phase !== 'lobby' || d.host !== uid) throw fail('illegal', 'Only the host can deal.');
+    if (d.players.length < E.MIN_PLAYERS) throw fail('illegal', 'You need at least 2 players.');
+    const st = E.newGame(d.players, d.names, rounds);
+    Object.assign(st, { host: d.host, created: d.created, updated: Date.now() });
+    tx.set(ref(code), toDb(st));
+  });
+}
+
+/** Apply a move: fn(state) changes the state and returns true if the move is legal. */
+export function apply(code, fn) {
+  return fs.runTransaction(db, async (tx) => {
+    const st = fromDb((await tx.get(ref(code))).data());
+    if (!st || st.phase === 'lobby' || !fn(st)) throw fail('illegal', 'That move isn’t allowed right now.');
+    st.seq = (st.seq || 0) + 1;
+    st.updated = Date.now();
+    tx.set(ref(code), toDb(st));
+  });
+}
+
+export function watch(code, onState, onError) {
+  return fs.onSnapshot(ref(code), (s) => onState(s.exists() ? fromDb(s.data()) : null), onError);
+}

@@ -1,1 +1,114 @@
-# judgement-kai
+# Judgement
+
+A card game for 2 to 8 friends. Each round you bid how many hands you'll win, then try to win exactly that many.
+
+You play in the browser. Friends join your table with a link or a four-letter code. Firebase keeps the shared table in sync, and GitHub Pages hosts the site for free. There's no server for you to run.
+
+There's also a **one-device mode**, where you pass a phone or laptop around. It works before you set up Firebase.
+
+## Rules
+
+- **Rounds:** there are min(10, ⌊52 ÷ players⌋) rounds. That's 10 rounds for 2 to 5 players, then 8, 7 and 6 rounds for 6, 7 and 8 players. The host can choose fewer.
+- **Dealing:** the first dealer is picked at random, and the deal moves one seat each round. In round R, everyone gets R cards. Trump goes Clubs, Diamonds, Hearts, Spades, then repeats.
+- **Round 1 is blind.** You can see everyone's card except your own, and you bid on that. After the last bid, all the cards are turned over and the hand is scored.
+- **Bidding:** bidding starts with the player left of the dealer. Each player bids 0 to R. The dealer bids last and can't make the total equal R.
+- **Playing:** the first bidder leads the first hand. If you have the led suit, you must play it. If you don't, play any card, and a trump card cuts. The highest trump wins the hand. If no trump was played, the highest card of the led suit wins (ace is high). The winner leads the next hand.
+- **Scoring:** if you win exactly your bid B, you score 10 × B (a bid of 0 made scores 5). If you miss, you lose 10 points for each hand you're off by. The highest total at the end wins.
+
+## Set it up (about 15 minutes)
+
+### 1. Create a Firebase project
+
+1. Go to <https://console.firebase.google.com> and sign in with a Google account.
+2. Click **Create a project**. Name it, for example `judgement`. You can turn Google Analytics off. Firebase's free **Spark** plan is plenty for a group of friends and doesn't need a credit card.
+
+### 2. Turn on anonymous sign-in
+
+Players don't make accounts. Each browser signs in anonymously in the background and remembers its seat.
+
+1. In the left menu, open **Build → Authentication**, then click **Get started**.
+2. Open the **Sign-in method** tab, choose **Anonymous**, switch it on and click **Save**.
+
+### 3. Create the database and its rules
+
+1. Open **Build → Firestore Database** and click **Create database**.
+2. Pick a location near you, then choose **production mode**.
+3. Open the **Rules** tab. Replace everything there with the contents of [`firestore.rules`](firestore.rules) from this repo, then click **Publish**.
+
+The rules allow only signed-in players at a table to change it. They also check that people can only add themselves to a table, that seats can't change once a game starts, and that only the host can deal the first round.
+
+### 4. Connect the app to your project
+
+1. Click the gear icon, then **Project settings**. Under **Your apps**, click the **Web** icon (`</>`).
+2. Register an app (any nickname works). You don't need Firebase Hosting.
+3. Firebase shows a `firebaseConfig` object. Copy its values into [`js/firebase-config.js`](js/firebase-config.js).
+
+These values only identify your project; they're not passwords. It's normal and safe to commit them to a public repo. The security rules are what protect your data.
+
+### 5. Try it on your computer
+
+The browser won't load the app's modules from a plain file, so run a small local web server from the project folder:
+
+```bash
+npm start                    # needs Node.js; serves on http://localhost:8080
+# or, with Python:
+python3 -m http.server 8080
+```
+
+Open <http://localhost:8080>. To check online play, use two different browsers, or a normal window and a private window: each one counts as a separate player.
+
+### 6. Put it on GitHub and publish it
+
+1. Create an empty repository on GitHub, for example `judgement`.
+2. Push this folder to it:
+
+   ```bash
+   git init
+   git add .
+   git commit -m "Judgement card game"
+   git branch -M main
+   git remote add origin https://github.com/YOUR-USERNAME/judgement.git
+   git push -u origin main
+   ```
+
+   (Or, on github.com, open the new repo, click **uploading an existing file**, and drag in everything in this folder.)
+
+3. In the repo, go to **Settings → Pages**. Under **Build and deployment**, choose **Deploy from a branch**, then pick `main` and `/ (root)`, and click **Save**.
+4. After a minute or two, the game is live at `https://YOUR-USERNAME.github.io/judgement/`.
+5. In Firebase, open **Authentication → Settings → Authorized domains**, click **Add domain**, and add `YOUR-USERNAME.github.io`.
+
+### 7. Play
+
+1. Open your site, type your name and click **Start a table**.
+2. Click **Copy link** and send the link to your friends, or just tell them the four-letter code.
+3. When everyone is listed, choose the number of rounds and click **Deal the first round**.
+
+If someone reloads the page, they get their seat back, as long as they use the same browser on the same device. Anyone who joins after the game has started can watch but not play.
+
+## How it works
+
+```
+index.html            page shell
+css/style.css         the table, cards and layout
+js/engine.js          the rules: pure functions, no browser or Firebase code
+js/app.js             screens and clicks (home, lobby, table, one-device mode)
+js/net.js             Firebase: anonymous sign-in, one document per table, moves as transactions
+js/firebase-config.js your project's settings
+firestore.rules       database security rules
+test/engine.test.js   rule tests: npm test
+```
+
+- **One document per table.** Each table is a single Firestore document at `games/{CODE}`. It holds the seats, names, hands, bids, the cards on the table, the scores and the round history.
+- **Moves are transactions.** Each move reads the latest state, checks it with the rules engine and writes the new state, all in one Firestore transaction. Two people clicking at the same moment can't corrupt the game.
+- **Live updates.** Every player's browser listens to the table's document and redraws the table when it changes.
+- **Tests.** The tests play hundreds of random games and check every rule. Run them with `npm test` (needs Node 20 or newer). GitHub Actions also runs them on each push.
+
+## A note on fairness
+
+Everyone's cards are stored in the shared table document. The screen only shows you your own cards, or everyone else's in the blind round. But a friend who knows browser developer tools could read the other hands. That's fine for friends, but this version isn't designed for playing with strangers.
+
+To make it cheat-proof, you'd move dealing and move-checking into Firebase Cloud Functions, and keep each hand in its own private document. Cloud Functions need Firebase's pay-as-you-go plan. Light use usually costs nothing, but you have to add a card.
+
+## Cleaning up old tables
+
+Finished tables stay in the database. They're tiny, but you can delete them any time in **Firestore Database → Data**.
