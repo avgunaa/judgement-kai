@@ -85,6 +85,8 @@ Open <http://localhost:8080>. To check online play, use two different browsers, 
 
 When you sit down at a table, a YouTube Music playlist starts playing in a small player at the bottom of the page. Each player's browser plays its own copy, so the music isn't synced between players. Use **Mute** or **Off**; the page remembers your choice. Some browsers block sound that starts on its own; if so, a **Play** button appears. To change the music, put another playlist's ID (the part after `list=` in its link) in `LIST` at the top of `js/music.js`.
 
+**Reactions:** tap the 😀 button at the bottom-left to send an emoji or a GIF. It pops up over your seat on everyone's screen, and you can send one every two seconds. To add GIFs your group likes, see [`gifs/README.md`](gifs/README.md).
+
 If someone reloads the page, they get their seat back, as long as they use the same browser on the same device. Anyone who joins after the game has started can watch but not play.
 
 ## How it works
@@ -95,6 +97,8 @@ css/style.css         the table, cards and layout
 js/engine.js          the rules: pure functions, no browser or Firebase code
 js/app.js             screens and clicks (home, lobby, table, one-device mode)
 js/music.js           background music (YouTube player)
+js/reactions.js       emoji and GIF reactions
+gifs/                 your GIF pack (gifs.json lists the files)
 js/net.js             Firebase: anonymous sign-in, one document per table, moves as transactions
 js/firebase-config.js your project's settings
 firestore.rules       database security rules

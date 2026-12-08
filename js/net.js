@@ -121,6 +121,24 @@ export function apply(code, fn) {
   });
 }
 
+/** Send a reaction (emoji or GIF file name). Each player has one reactions document, overwritten each time. */
+export function sendReaction(code, kind, v) {
+  return fs.setDoc(fs.doc(db, 'games', code, 'reactions', uid), { kind, v, at: Date.now() });
+}
+
+/** Call onReaction(uid, kind, value) for each reaction sent after we started listening. */
+export function watchReactions(code, onReaction) {
+  let first = true; // the first snapshot holds old reactions: skip them
+  return fs.onSnapshot(fs.collection(db, 'games', code, 'reactions'), (snap) => {
+    if (first) { first = false; return; }
+    for (const ch of snap.docChanges()) {
+      if (ch.type === 'removed') continue;
+      const d = ch.doc.data();
+      if (d && typeof d.kind === 'string' && typeof d.v === 'string') onReaction(ch.doc.id, d.kind, d.v);
+    }
+  }, () => {});
+}
+
 export function watch(code, onState, onError) {
   return fs.onSnapshot(ref(code), (s) => onState(s.exists() ? fromDb(s.data()) : null), onError);
 }

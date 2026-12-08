@@ -2,6 +2,7 @@
 import * as E from './engine.js';
 import { firebaseConfig } from './firebase-config.js';
 import * as music from './music.js';
+import * as react from './reactions.js';
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -15,7 +16,7 @@ const M = {
   view: 'home', // home | online | local
   net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
   uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
-  code: null, st: null, unsub: null, watching: false, rounds: 0,
+  code: null, st: null, unsub: null, unsubR: null, watching: false, rounds: 0,
   lnames: ['', ''], lrounds: 0, reveal: -1,
 };
 
@@ -131,7 +132,7 @@ function tableH(st, me, anchor, pass) {
       hold = Array.from({ length: Math.min(cnt, 6) }, () => backH('sm')).join('') + `<span class="count">${cnt}</span>`;
     }
     const meta = st.bids[i] >= 0 ? `Bid ${st.bids[i]} · Won ${st.won[i]}` : st.phase === 'bid' ? (st.turn === i ? 'Bidding…' : 'No bid yet') : '';
-    return `<div class="seat ${live && st.turn === i ? 'on' : ''}" style="${pos(i, narrow ? 38 : 46, 45)}">
+    return `<div class="seat ${live && st.turn === i ? 'on' : ''}" data-p="${i}" style="${pos(i, narrow ? 38 : 46, 45)}">
       <div class="nm">${esc(nm(i))}${esc(you(i))}${st.dealer === i ? '<span class="tag" title="Dealer">D</span>' : ''}</div>
       <div class="meta">${meta}</div><div class="sc">${score}</div>${hold ? `<div class="hold">${hold}</div>` : ''}</div>`;
   }).join('');
@@ -217,6 +218,8 @@ function render() {
     h = tableH(M.st, me, Math.max(me, 0), false);
   }
   $app.innerHTML = h;
+  // Only people seated at a table can send reactions.
+  react.setAvailable(M.view === 'local' || (M.view === 'online' && !!M.st && (M.st.players || []).includes(M.uid)));
   if (fid) {
     const el = document.getElementById(fid);
     if (el) { el.focus(); try { if (fpos != null) el.setSelectionRange(fpos, fpos); } catch { /* number inputs */ } }
@@ -244,6 +247,10 @@ const needName = () => {
 function enterOnline(code, seat) {
   Object.assign(M, { view: 'online', code, st: null, err: '', note: seat === 'watching' ? 'That game has already started, so you’re watching.' : '' });
   try { history.replaceState(null, '', '#' + code); } catch { /* ignore */ }
+  M.unsubR = M.net.watchReactions(code, (uid, kind, v) => {
+    const st = M.st, i = st && st.players ? st.players.indexOf(uid) : -1;
+    react.show(st && st.phase !== 'lobby' ? i : -1, kind, v, i >= 0 ? st.names[i] : '');
+  });
   M.unsub = M.net.watch(code, (st) => { M.st = st; if (!st) M.err = 'This table has closed.'; render(); },
     (e) => { M.err = errText(e); render(); });
   music.start();
@@ -252,11 +259,12 @@ function enterOnline(code, seat) {
 async function leave() {
   if (M.view === 'online') {
     if (M.unsub) M.unsub();
+    if (M.unsubR) M.unsubR();
     if (M.st && M.st.phase === 'lobby') M.net.leaveLobby(M.code).catch(() => {});
     try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
   }
   music.stop();
-  Object.assign(M, { view: 'home', st: null, code: null, unsub: null, err: '', note: '', reveal: -1 });
+  Object.assign(M, { view: 'home', st: null, code: null, unsub: null, unsubR: null, err: '', note: '', reveal: -1 });
   render();
 }
 function move(fn) {
@@ -319,6 +327,16 @@ $app.addEventListener('click', (e) => {
 
 let wasNarrow = window.innerWidth < 680;
 window.addEventListener('resize', () => { const n = window.innerWidth < 680; if (n !== wasNarrow) { wasNarrow = n; render(); } });
+
+// Reactions: online they go through Firebase so everyone sees them; on one device they just show here.
+react.init((kind, v) => {
+  if (M.view === 'local') {
+    const st = M.st, live = st.phase === 'bid' || st.phase === 'play';
+    react.show(live ? st.turn : -1, kind, v, live ? st.names[st.turn] : 'Table');
+  } else if (M.view === 'online' && M.net) {
+    M.net.sendReaction(M.code, kind, v).catch((e) => { M.err = errText(e); render(); });
+  }
+});
 
 /* ---------- start ---------- */
 // Opened from an invite link (…/#ABCD)? Go straight to that table's join screen.

@@ -125,3 +125,39 @@ th:first-child, td:first-child { text-align: left; }
   font: 600 15px Figtree, sans-serif; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 0; cursor: pointer;
   background: var(--gold); color: #2a2105; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); animation: nudge 1.6s ease-in-out infinite; }
 @keyframes nudge { 50% { transform: translateX(-50%) scale(1.04); } }
+
+/* Reactions */
+.react-ui { position: fixed; left: 16px; bottom: 16px; z-index: 55; }
+.react-btn { width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--gold); background: rgba(8, 24, 17, .94); font-size: 26px; cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .45); }
+.react-pick { position: absolute; left: 0; bottom: 62px; width: min(320px, calc(100vw - 32px)); background: rgba(8, 24, 17, .97); border: 1.5px solid var(--line);
+  border-radius: 14px; padding: 10px; box-shadow: 0 12px 30px rgba(0, 0, 0, .5); }
+.react-pick.wait { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.react-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.react-tabs button { flex: 1; font: 600 14px Figtree, sans-serif; min-height: 36px; border-radius: 8px; border: 1.5px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.react-tabs button.on { background: var(--gold); color: #2a2105; border-color: var(--gold); }
+.react-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.react-grid.gifs { grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: 260px; overflow-y: auto; }
+.react-emoji { font-size: 26px; min-height: 44px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.react-emoji:hover, .react-gif:hover { background: rgba(255, 255, 255, .1); }
+.react-gif { padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: #000; aspect-ratio: 1; cursor: pointer; }
+.react-gif img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.react-empty { margin: 6px 4px; font-size: 14px; color: var(--mute); }
+.react-layer { position: absolute; left: 0; top: 0; width: 100%; height: 0; z-index: 58; pointer-events: none; }
+.bubble { position: absolute; transform: translate(-50%, -100%); animation: rise 3s ease-out forwards; }
+.bubble.gif { transform: translate(-50%, -50%); animation: pop 4.2s ease-out forwards; }
+@keyframes pop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.5); } 10% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+  85% { opacity: 1; transform: translate(-50%, -58%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1); } }
+.bubble .r-emoji { font-size: 46px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .5)); }
+.bubble .r-gif { display: block; width: 150px; max-height: 150px; object-fit: cover; border-radius: 10px; border: 3px solid var(--card); box-shadow: 0 8px 20px rgba(0, 0, 0, .5); }
+.bubble.toast { position: fixed; left: 50%; top: auto; bottom: 84px; display: flex; align-items: center; gap: 8px; background: rgba(8, 24, 17, .94);
+  border: 1.5px solid var(--line); border-radius: 999px; padding: 4px 14px 4px 6px; transform: translateX(-50%); animation-name: toast; }
+.bubble.toast .r-emoji { font-size: 30px; } .bubble.toast .r-gif { width: 72px; max-height: 72px; }
+.r-name { font-weight: 600; font-size: 14px; }
+@keyframes rise { 0% { opacity: 0; transform: translate(-50%, -60%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -110%) scale(1.1); }
+  80% { opacity: 1; transform: translate(-50%, -150%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -175%) scale(1); } }
+@keyframes toast { 0% { opacity: 0; } 10%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bubble { animation: toast 3s forwards !important; transform: translate(-50%, -110%); } .bubble.toast { transform: translateX(-50%); } }
+/* Keep the bottom of the page clear of the 😀 button. */
+body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
