@@ -51,7 +51,7 @@ function homeH() {
     online = '<p class="small mute">Couldn’t connect to the game server. Check your connection and reload.</p>';
   } else {
     online = `<p class="small mute">Start a table and send your friends the link or the four-letter code.</p>
-      <div class="row"><label for="name">Your name</label><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="Kaipulla" autocomplete="nickname" style="flex:1;max-width:240px"></div>
+      <div class="row"><label for="name">Your name</label><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" style="flex:1;max-width:240px"></div>
       <div class="row" style="margin-top:10px"><button class="btn" data-act="create" ${M.busy ? 'disabled' : ''}>Start a table</button>
       <span class="mute">or</span><input id="code" maxlength="4" placeholder="Code" value="${esc(M.codeIn)}" style="width:110px;text-transform:uppercase" autocomplete="off">
       <button class="btn ghost" data-act="join" ${M.busy ? 'disabled' : ''}>Join</button></div>`;
