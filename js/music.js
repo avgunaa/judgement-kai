@@ -1,0 +1,134 @@
+// Background music: a small YouTube player that starts when you sit down at a table.
+// Each player's browser plays it on its own; it isn't synced between players.
+// Browsers may block sound that starts without a click, so a Play button appears if that happens.
+
+const VIDEO = 'ERX-U2tBEXs';
+const LIST = 'RDERX-U2tBEXs'; // the YouTube Mix this video starts
+const VOLUME = 40;
+
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+
+let apiReady = null;
+let player = null;
+let dock = null;
+let errors = 0;
+let muted = store.get('judgement.muted') === '1';
+let off = store.get('judgement.music') === 'off';
+
+function loadApi() {
+  if (apiReady) return apiReady;
+  apiReady = new Promise((resolve, reject) => {
+    if (window.YT && window.YT.Player) { resolve(); return; }
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(); };
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => { apiReady = null; reject(new Error('YouTube could not load')); };
+    document.head.appendChild(s);
+  });
+  return apiReady;
+}
+
+function buildDock() {
+  dock = document.createElement('aside');
+  dock.className = 'music';
+  dock.setAttribute('aria-label', 'Background music');
+  dock.innerHTML = `
+    <div class="music-bar">
+      <span class="music-title">♪ Table music</span>
+      <span class="music-msg" role="status"></span>
+      <button class="mbtn" data-m="play" hidden>▶ Play</button>
+      <button class="mbtn" data-m="mute"></button>
+      <button class="mbtn" data-m="off" aria-label="Turn music off">Off</button>
+      <button class="mbtn" data-m="on" hidden>Turn music on</button>
+    </div>
+    <div class="music-frame"><div id="yt-player"></div></div>`;
+  document.body.appendChild(dock);
+  dock.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-m]');
+    if (!b) return;
+    const a = b.dataset.m;
+    if (a === 'play' && player) { player.playVideo(); }
+    if (a === 'mute') setMuted(!muted);
+    if (a === 'off') { off = true; store.set('judgement.music', 'off'); destroyPlayer(); paint(); }
+    if (a === 'on') { off = false; store.set('judgement.music', 'on'); createPlayer(); paint(); }
+  });
+}
+
+function q(sel) { return dock && dock.querySelector(sel); }
+
+function paint(msg = '') {
+  if (!dock) return;
+  dock.classList.toggle('is-off', off);
+  q('[data-m=mute]').textContent = muted ? 'Unmute' : 'Mute';
+  q('[data-m=mute]').hidden = off;
+  q('[data-m=off]').hidden = off;
+  q('[data-m=on]').hidden = !off;
+  q('.music-msg').textContent = msg;
+  if (off) q('[data-m=play]').hidden = true;
+}
+
+function setMuted(m) {
+  muted = m;
+  store.set('judgement.muted', m ? '1' : '0');
+  if (player) {
+    try { if (m) player.mute(); else { player.unMute(); player.setVolume(VOLUME); } } catch { /* not ready */ }
+  }
+  paint();
+}
+
+async function createPlayer() {
+  if (player) return;
+  errors = 0;
+  // The YouTube API replaces this element with its iframe, so give it a fresh one.
+  q('.music-frame').innerHTML = '<div id="yt-player"></div>';
+  try { await loadApi(); } catch { paint('Music couldn’t load.'); return; }
+  if (off || !dock) return;
+  player = new window.YT.Player('yt-player', {
+    width: '100%', height: '100%', videoId: VIDEO,
+    playerVars: { list: LIST, listType: 'playlist', autoplay: 1, playsinline: 1, rel: 0 },
+    events: {
+      onReady: (e) => {
+        if (muted) e.target.mute(); else { e.target.unMute(); e.target.setVolume(VOLUME); }
+        e.target.playVideo();
+        // If the browser blocked autoplay, offer a Play button.
+        setTimeout(() => {
+          const s = player && player.getPlayerState ? player.getPlayerState() : -1;
+          if (player && s !== 1 && s !== 3) { q('[data-m=play]').hidden = false; paint('Tap Play to start the music.'); }
+        }, 2500);
+      },
+      onStateChange: (e) => {
+        if (e.data === 1) { q('[data-m=play]').hidden = true; errors = 0; paint(); }
+        // If the mix ends (or wasn't loaded as a list), start over.
+        if (e.data === 0) { try { if (!player.getPlaylist()) player.playVideo(); } catch { /* ignore */ } }
+      },
+      onError: () => {
+        errors++;
+        if (errors > 3) { paint('This video can’t play here.'); return; }
+        try { player.nextVideo(); } catch { /* ignore */ }
+      },
+    },
+  });
+}
+
+function destroyPlayer() {
+  if (player) { try { player.destroy(); } catch { /* ignore */ } player = null; }
+  const f = q('.music-frame');
+  if (f) f.innerHTML = '';
+}
+
+/** Show the music player and start playing (unless the player turned music off). */
+export function start() {
+  if (!dock) buildDock();
+  paint();
+  if (!off) createPlayer();
+}
+
+/** Leaving the table: stop the music and remove the player. */
+export function stop() {
+  destroyPlayer();
+  if (dock) { dock.remove(); dock = null; }
+}

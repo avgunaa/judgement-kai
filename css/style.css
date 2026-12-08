@@ -56,7 +56,7 @@ button.card.ok:hover { transform: translateY(-8px); }
 .bar h2 { font-size: 30px; }
 .trump { display: inline-flex; align-items: center; gap: 6px; background: var(--card); color: var(--black); padding: 3px 12px 3px 9px; border-radius: 999px; font-weight: 600; white-space: nowrap; font-size: 15px; }
 .trump b { font-size: 22px; line-height: 1; } .trump.red b { color: var(--red); }
-.table { position: relative; aspect-ratio: 16 / 10; margin: 30px 4% 54px; }
+.table { position: relative; aspect-ratio: 16 / 10; margin: 52px 4% 54px; }
 .felt { position: absolute; inset: 6% 7%; border-radius: 50%; background: radial-gradient(70% 70% at 50% 40%, var(--felt), var(--felt-dark));
   box-shadow: 0 0 0 14px var(--rim), 0 0 0 18px var(--rim-dark), 0 24px 50px rgba(0, 0, 0, .5), inset 0 0 60px rgba(0, 0, 0, .35); }
 .centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; font-size: 14px; color: var(--mute); width: 40%; }
@@ -95,3 +95,21 @@ th:first-child, td:first-child { text-align: left; }
   .centre { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+/* Background music player */
+.music { position: static; width: auto; max-width: 380px; margin: 0 auto 28px; background: rgba(8, 24, 17, .94);
+  border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
+.music-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; font-size: 13px; }
+.music-title { font-weight: 600; margin-right: auto; }
+.music-msg { flex-basis: 100%; order: 9; color: var(--mute); font-size: 12px; }
+.music-msg:empty { display: none; }
+.mbtn { font: 600 13px Figtree, sans-serif; min-height: 32px; padding: 0 10px; border-radius: 8px; border: 1.5px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.mbtn[data-m=play], .mbtn[data-m=on] { background: var(--gold); color: #2a2105; border-color: var(--gold); }
+.music-frame { aspect-ratio: 16 / 9; background: #000; }
+.music-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+.music.is-off { max-width: 300px; }
+.music.is-off .music-frame { display: none; }
+/* Wide screens have room beside the table: pin the player in the corner. */
+@media (min-width: 1600px) {
+  .music { position: fixed; right: 20px; bottom: 20px; z-index: 50; width: 268px; margin: 0; }
+}

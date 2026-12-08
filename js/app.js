@@ -1,6 +1,7 @@
 // Judgement UI: home screen, online lobby, the table, and one-device mode.
 import * as E from './engine.js';
 import { firebaseConfig } from './firebase-config.js';
+import * as music from './music.js';
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -220,6 +221,7 @@ function enterOnline(code, seat) {
   try { history.replaceState(null, '', '#' + code); } catch { /* ignore */ }
   M.unsub = M.net.watch(code, (st) => { M.st = st; if (!st) M.err = 'This table has closed.'; render(); },
     (e) => { M.err = errText(e); render(); });
+  music.start();
   render();
 }
 async function leave() {
@@ -228,6 +230,7 @@ async function leave() {
     if (M.st && M.st.phase === 'lobby') M.net.leaveLobby(M.code).catch(() => {});
     try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
   }
+  music.stop();
   Object.assign(M, { view: 'home', st: null, code: null, unsub: null, err: '', note: '', reveal: -1 });
   render();
 }
@@ -272,6 +275,7 @@ $app.addEventListener('click', (e) => {
       const names = M.lnames.map((v, i) => v.trim() || 'Player ' + (i + 1));
       M.st = E.newGame(names.map((_, i) => 'local' + i), names, M.lrounds || E.maxRounds(names.length));
       Object.assign(M, { view: 'local', reveal: -1, err: '', note: '' });
+      music.start();
       render();
       break;
     }

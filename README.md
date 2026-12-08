@@ -83,6 +83,8 @@ Open <http://localhost:8080>. To check online play, use two different browsers, 
 2. Click **Copy link** and send the link to your friends, or just tell them the four-letter code.
 3. When everyone is listed, choose the number of rounds and click **Deal the first round**.
 
+When you sit down at a table, a YouTube mix starts playing in a small player at the bottom of the page. Each player's browser plays its own copy, so the music isn't synced between players. Use **Mute** or **Off**; the page remembers your choice. Some browsers block sound that starts on its own; if so, a **Play** button appears. To change the music, edit `VIDEO` and `LIST` at the top of `js/music.js`.
+
 If someone reloads the page, they get their seat back, as long as they use the same browser on the same device. Anyone who joins after the game has started can watch but not play.
 
 ## How it works
@@ -92,6 +94,7 @@ index.html            page shell
 css/style.css         the table, cards and layout
 js/engine.js          the rules: pure functions, no browser or Firebase code
 js/app.js             screens and clicks (home, lobby, table, one-device mode)
+js/music.js           background music (YouTube player)
 js/net.js             Firebase: anonymous sign-in, one document per table, moves as transactions
 js/firebase-config.js your project's settings
 firestore.rules       database security rules
