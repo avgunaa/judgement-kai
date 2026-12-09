@@ -17,7 +17,7 @@ const M = {
   view: 'home', // home | online | local
   net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
   uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
-  code: null, st: null, unsub: null, unsubR: null, pre: null, watching: false, rounds: 0,
+  code: null, st: null, snap: null, optimistic: null, unsub: null, unsubR: null, pre: null, watching: false, rounds: 0,
   lnames: ['', ''], lrounds: 0, reveal: -1,
 };
 
@@ -35,8 +35,9 @@ const backH = (cls = '', style = '') => `<div class="card back ${cls}" style="${
 const RULES = `<details class="panel"><summary>How to play</summary><ul>
 <li>Round R deals R cards each. Trump goes Clubs, Diamonds, Hearts, Spades and repeats. The dealer moves one seat each round. There are min(10, 52 ÷ players) rounds.</li>
 <li><b>Round 1 is blind.</b> You can see everyone’s card except your own, and bid on that. When bidding ends, everyone’s card is turned over. Because it’s down to luck, the bids in round 1 are allowed to add up to 1.</li>
-<li><b>Bid:</b> starting left of the dealer, everyone bids 0 to R hands. From round 2 on, the dealer bids last and can’t make the bids add up to R.</li>
+<li><b>Bid:</b> starting left of the dealer, everyone bids 0 to R hands. From round 2 on, the dealer bids last and can’t make the bids add up to R. You can change your bid until the next player bids (the dealer can’t).</li>
 <li><b>Play:</b> the first bidder leads. Follow the led suit if you can; otherwise play anything. Highest trump wins, else the highest card of the led suit (ace high). The winner leads the next hand.</li>
+<li><b>Undo:</b> right after playing, you can ask to take your card back. Play pauses until everyone else agrees; one “No” keeps it on the table. It’s too late once the next card is played, so whoever completes a hand can’t undo.</li>
 <li><b>Score:</b> hit your bid exactly for 10 × bid (a bid of 0 made is 5). Miss by X and lose 10 × X. Highest total at the end wins.</li></ul></details>`;
 
 const errH = () => (M.err ? `<div class="err" role="alert">${esc(M.err)}</div>` : '') + (M.note ? `<div class="note">${esc(M.note)}</div>` : '');
@@ -107,6 +108,8 @@ function balanceH(bids, R) {
   return `<span class="balance ${cls}" title="Bids total ${total} for ${R} hand${R === 1 ? '' : 's'}">${txt} <span class="bal-sub">· bids ${total} of ${R}</span></span>`;
 }
 
+const cardName = (c) => esc(E.rankLabel(c)) + E.SYM[E.suit(c)];
+
 // me: whose cards this screen may show (-1 for nobody). anchor: who sits at the bottom.
 function tableH(st, me, anchor, pass) {
   const n = st.n, R = st.round, live = st.phase === 'bid' || st.phase === 'play', blind = E.isBlind(st);
@@ -152,7 +155,23 @@ function tableH(st, me, anchor, pass) {
 
   // Status and controls
   let status = '', ctl = '';
-  if (pass) {
+  if (st.phase === 'play' && st.undo) {
+    // Someone asked to take their card back: play pauses until everyone agrees.
+    const u = st.undo, card = cardName(u.c), agreed = `${u.yes.length} of ${n} agreed`;
+    if (M.view === 'local') {
+      status = `${esc(nm(u.p))} wants to take back their ${card}`;
+      ctl = `<div class="bids"><button class="btn" data-act="undo-all">Everyone agrees: take it back</button><button class="btn ghost" data-act="undo-no-local">No</button></div>`;
+    } else if (me === u.p) {
+      status = `Asking to take back your ${card}… <span class="small mute">· ${agreed}</span>`;
+      ctl = `<div class="bids"><button class="btn ghost slim" data-act="undo-cancel">Never mind</button></div>`;
+    } else if (me >= 0 && !u.yes.includes(me)) {
+      status = `${esc(nm(u.p))} wants to take back their ${card}`;
+      ctl = `<div class="bids"><button class="btn" data-act="undo-yes">Agree</button><button class="btn ghost" data-act="undo-no">No</button></div>
+        <p class="small mute" style="text-align:center">Play is paused until everyone agrees. One “No” keeps the card on the table.</p>`;
+    } else {
+      status = `Waiting for everyone to agree to ${esc(nm(u.p))}’s undo <span class="small mute">· ${agreed}</span>`;
+    }
+  } else if (pass) {
     status = `Hand the device to ${esc(nm(st.turn))}`;
     ctl = `<div class="bids"><button class="btn" data-act="reveal">I’m ${esc(nm(st.turn))}, show my ${blind ? 'table' : 'cards'}</button></div>`;
   } else if (st.phase === 'bid') {
@@ -191,6 +210,25 @@ function tableH(st, me, anchor, pass) {
       ctl += `<div class="bids"><button class="btn" data-act="again" ${!canAct || M.busy ? 'disabled' : ''}>Play again</button></div></section>`;
     }
   }
+  // Change your bid until the next player bids (on one device: the previous bidder's, from any screen).
+  if (st.phase === 'bid') {
+    const p = M.view === 'local' ? E.prevBidder(st) : me;
+    if (p >= 0 && E.canChangeBid(st, p)) {
+      const who = M.view === 'local' ? `${esc(nm(p))} bid ${st.bids[p]}.` : `You bid ${st.bids[p]}.`;
+      ctl += `<div class="rebid"><span class="small">${who} Change it before ${esc(nm(st.turn))} bids:</span>
+        ${Array.from({ length: R + 1 }, (_, b) => `<button class="btn ghost slim" data-act="rebid" data-v="${b}" ${b === st.bids[p] || M.busy ? 'disabled' : ''}>${b}</button>`).join('')}</div>`;
+    }
+  }
+  // Take back the card you just played (only until the next card goes down).
+  if (st.phase === 'play' && !st.undo && st.trick.length) {
+    const t = st.trick[st.trick.length - 1];
+    if (M.view === 'local' || t.p === me) {
+      ctl += `<div class="bids"><button class="btn ghost slim" data-act="undo" ${M.busy ? 'disabled' : ''}>↩ ${M.view === 'local' ? `Undo ${esc(nm(t.p))}’s` : 'Take back my'} ${cardName(t.c)}</button></div>`;
+    }
+  }
+  if (st.phase === 'play' && st.undoNo && !st.undo) {
+    ctl += `<p class="small mute" style="text-align:center">${esc(nm(st.undoNo.by))} said no to ${esc(nm(st.undoNo.p))}’s undo.</p>`;
+  }
   if (M.view === 'online' && me < 0) status += ' <span class="small mute">· you’re watching</span>';
   h += `<p class="status" aria-live="polite">${status}</p>${ctl}`;
 
@@ -199,7 +237,7 @@ function tableH(st, me, anchor, pass) {
     if (blind) {
       h += `<div class="hand">${backH()}<span class="small mute">Your card stays hidden until everyone has bid.</span></div>`;
     } else {
-      const ok = st.phase === 'play' && st.turn === me && !M.busy ? E.legalCards(st, me) : null;
+      const ok = st.phase === 'play' && st.turn === me && !M.busy && !st.undo ? E.legalCards(st, me) : null;
       // Online, while someone else plays, you can tap a card to queue it for your turn.
       const canQueue = !ok && M.view === 'online' && st.phase === 'play' && st.turn !== me;
       h += `<div class="hand${Date.now() < dealUntil ? ' dealing' : ''}" aria-label="Your hand">${(st.hands[me] || []).map((c, k) => {
@@ -273,7 +311,15 @@ function enterOnline(code, seat) {
     const st = M.st, i = st && st.players ? st.players.indexOf(uid) : -1;
     react.show(st && st.phase !== 'lobby' ? i : -1, kind, v, i >= 0 ? st.names[i] : '');
   });
-  M.unsub = M.net.watch(code, (st) => { M.st = st; if (!st) M.err = 'This table has closed.'; render(); },
+  M.unsub = M.net.watch(code, (st) => {
+    M.snap = st;
+    // Keep showing your own just-made move until the server's copy catches up with it.
+    if (st && M.optimistic && (st.seq || 0) < M.optimistic.seq) return;
+    M.optimistic = null;
+    M.st = st;
+    if (!st) M.err = 'This table has closed.';
+    render();
+  },
     (e) => { M.err = errText(e); render(); });
   music.start();
   render();
@@ -287,7 +333,7 @@ async function leave() {
   }
   music.stop();
   clearInterval(cdTimer); cdTimer = 0; cdKey = null; seenKey = null; stopDeal();
-  Object.assign(M, { view: 'home', st: null, code: null, unsub: null, unsubR: null, pre: null, err: '', note: '', reveal: -1 });
+  Object.assign(M, { view: 'home', st: null, code: null, unsub: null, unsubR: null, pre: null, snap: null, optimistic: null, err: '', note: '', reveal: -1 });
   render();
 }
 // ---- Between rounds: 3-second countdown, then deal automatically ----
@@ -343,11 +389,11 @@ function autoPlay() {
   if (M.view !== 'online' || !M.pre || !M.st) return;
   const st = M.st, me = (st.players || []).indexOf(M.uid);
   if (st.phase !== 'play' || me < 0 || !(st.hands[me] || []).includes(M.pre)) { M.pre = null; return; }
-  if (st.turn !== me || M.busy || autoTimer) return;
+  if (st.turn !== me || M.busy || autoTimer || st.undo) return;
   autoTimer = setTimeout(() => { // a short pause so the card before yours is seen landing
     autoTimer = 0;
     const s = M.st, m = s ? s.players.indexOf(M.uid) : -1, c = M.pre;
-    if (!c || !s || s.phase !== 'play' || s.turn !== m) return;
+    if (!c || !s || s.phase !== 'play' || s.turn !== m || s.undo) return;
     M.pre = null;
     if (!E.legalCards(s, m).includes(c)) {
       const led = E.suit(s.trick[0].c);
@@ -359,14 +405,31 @@ function autoPlay() {
   }, 500);
 }
 
-function move(fn) {
+function move(fn, { instant = true } = {}) {
   M.note = '';
   if (M.view === 'local') {
     const s = JSON.parse(JSON.stringify(M.st));
     if (fn(s, s.turn)) { M.st = s; M.err = ''; render(); }
     return;
   }
-  guard(() => M.net.apply(M.code, (s) => fn(s, s.players.indexOf(M.uid))));
+  // Online: show the result on your screen straight away, then confirm it with the server.
+  // If the server says no (someone else moved first), go back to what the server has.
+  if (M.busy) return; // one move at a time
+  const mine = JSON.parse(JSON.stringify(M.st));
+  if (instant && fn(mine, mine.players.indexOf(M.uid))) {
+    mine.seq = (mine.seq || 0) + 1;
+    M.optimistic = mine;
+    M.st = mine;
+  }
+  guard(async () => {
+    try {
+      await M.net.apply(M.code, (s) => fn(s, s.players.indexOf(M.uid)));
+    } catch (e) {
+      M.optimistic = null;
+      if (M.snap) M.st = M.snap;
+      throw e;
+    }
+  });
 }
 
 $app.addEventListener('input', (e) => {
@@ -414,9 +477,21 @@ $app.addEventListener('click', (e) => {
     case 'reveal': M.reveal = M.st.turn; render(); break;
     case 'bid': { const v = Number(b.dataset.v); move((s, me) => E.bid(s, me, v)); break; }
     case 'play': { const c = b.dataset.c; move((s, me) => E.play(s, me, c)); break; }
+    case 'rebid': { const v = Number(b.dataset.v); move((s, me) => E.changeBid(s, M.view === 'local' ? E.prevBidder(s) : me, v)); break; }
+    case 'undo': move((s, me) => E.requestUndo(s, M.view === 'local' ? (s.trick[s.trick.length - 1] || {}).p : me)); break;
+    case 'undo-cancel': move((s, me) => E.cancelUndo(s, me)); break;
+    case 'undo-yes': move((s, me) => E.voteUndo(s, me, true)); break;
+    case 'undo-no': move((s, me) => E.voteUndo(s, me, false)); break;
+    case 'undo-all': move((s) => { // one device: everyone is right there
+      const u = s.undo;
+      if (!u) return false;
+      for (let i = 0; i < s.n; i++) if (i !== u.p) E.voteUndo(s, i, true);
+      return true;
+    }); break;
+    case 'undo-no-local': move((s) => !!s.undo && E.voteUndo(s, (s.undo.p + 1) % s.n, false)); break;
     case 'pre': { const c = b.dataset.c; M.pre = M.pre === c ? null : c; M.note = ''; render(); break; }
-    case 'next': move((s) => E.nextRound(s)); break;
-    case 'again': move((s) => E.playAgain(s)); break;
+    case 'next': move((s) => E.nextRound(s), { instant: false }); break; // shuffles: wait for the server's deal
+    case 'again': move((s) => E.playAgain(s), { instant: false }); break;
   }
 });
 

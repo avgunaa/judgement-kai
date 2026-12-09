@@ -97,3 +97,58 @@ test('round 1 is blind and reveals itself once bidding ends', () => {
   assert.deepEqual(st.last.cards.map((t) => t.c).sort(), cards.slice().sort());
   assert.equal(st.hist[0].w.reduce((a, b) => a + b), 1);
 });
+
+test('you can change your bid until the next player bids; the dealer never can', () => {
+  const st = E.newGame(ids(3), ids(3), 10, () => 0);
+  E.nextRound(Object.assign(st, { phase: 'done' })); // round 2: dealer p1, bidding order p2, p0, p1
+  assert.ok(E.bid(st, 2, 1));
+  assert.ok(E.canChangeBid(st, 2));
+  assert.ok(!E.changeBid(st, 2, 1), 'same bid is not a change');
+  assert.ok(!E.changeBid(st, 2, 3), 'out of range');
+  assert.ok(E.changeBid(st, 2, 2));
+  assert.equal(st.bids[2], 2);
+  assert.equal(st.turn, 0, 'changing a bid does not move the turn');
+  assert.ok(!E.changeBid(st, 0, 1), 'p0 has not bid yet');
+  assert.ok(E.bid(st, 0, 0));
+  assert.ok(!E.canChangeBid(st, 2), 'too late once the next player has bid');
+  assert.ok(E.canChangeBid(st, 0));
+  assert.ok(E.bid(st, 1, 1), 'dealer bids (2 + 0 + 1 = 3, not 2)');
+  assert.equal(st.phase, 'play');
+  assert.ok(!E.canChangeBid(st, 1), 'the dealer, last to bid, cannot change');
+});
+
+test('undo needs everyone to agree, pauses play, and is gone once the next card is played', () => {
+  const st = { n: 3, round: 3, total: 10, trump: 'H', phase: 'play', turn: 0, trick: [], dealer: 2, first: 0, undo: null, undoNo: null,
+    hands: [['10S', '3D', '4C'], ['14S', '2H', '5C'], ['2S', '13C', '6D']], won: [0, 0, 0], bids: [1, 1, 0], scores: [0, 0, 0], hist: [] };
+  assert.ok(!E.requestUndo(st, 0), 'nothing to undo yet');
+  assert.ok(E.play(st, 0, '10S'));
+  assert.ok(!E.requestUndo(st, 1), 'only the player who just played');
+  assert.ok(E.requestUndo(st, 0));
+  assert.ok(!E.play(st, 1, '14S'), 'play is paused while the group decides');
+  assert.ok(!E.voteUndo(st, 0, true), 'the asker does not vote');
+  assert.ok(E.voteUndo(st, 1, true));
+  assert.ok(st.undo, 'still waiting for p2');
+  assert.ok(E.voteUndo(st, 2, true));
+  assert.equal(st.undo, null);
+  assert.deepEqual(st.trick, []);
+  assert.ok(st.hands[0].includes('10S'));
+  assert.equal(st.turn, 0, 'back to the player who took the card back');
+  // one "no" cancels
+  assert.ok(E.play(st, 0, '3D'));
+  assert.ok(E.requestUndo(st, 0));
+  assert.ok(E.voteUndo(st, 2, false));
+  assert.equal(st.undo, null);
+  assert.deepEqual(st.undoNo, { p: 0, by: 2 });
+  assert.equal(st.trick.length, 1, 'card stays on the table');
+  // asker can cancel
+  assert.ok(E.requestUndo(st, 0));
+  assert.ok(E.cancelUndo(st, 0));
+  // too late once the next card is played
+  assert.ok(E.play(st, 1, '5C'));
+  assert.ok(!E.requestUndo(st, 0));
+  assert.ok(E.canRequestUndo(st, 1));
+  // the player who completes the hand cannot undo
+  assert.ok(E.play(st, 2, '6D'));
+  assert.equal(st.trick.length, 0);
+  assert.ok(!E.requestUndo(st, 2));
+});

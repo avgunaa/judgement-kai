@@ -190,3 +190,7 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
 @keyframes dealLabel { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.8); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
 .hand.dealing .card { animation: dealIn .35s cubic-bezier(.2, .7, .3, 1) backwards; animation-delay: calc(var(--i, 0) * 60ms + 250ms); }
 @keyframes dealIn { from { opacity: 0; transform: translateY(-40px) rotate(-6deg) scale(.8); } }
+
+/* Change your bid */
+.rebid { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; margin-top: 12px; }
+.rebid .btn.slim { min-width: 40px; }

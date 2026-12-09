@@ -56,6 +56,8 @@ export function deal(st, rng = cryptoRng) {
   st.phase = 'bid';
   st.trick = []; // [{p, c}] cards on the table this hand
   st.last = null; // {cards, w} the hand just finished, for display
+  st.undo = null; // {p, c, yes: [players who agreed]} while someone asks to take a card back
+  st.undoNo = null; // {p, by} the last undo someone said no to (shown until the next card)
 }
 
 /**
@@ -104,6 +106,61 @@ export function bid(st, p, b) {
   return true;
 }
 
+/** Who bid just before the current bidder. */
+export const prevBidder = (st) => (st.turn - 1 + st.n) % st.n;
+
+/** You may change your bid until the next player has bid. The dealer bids last, so never gets to. */
+export function canChangeBid(st, p) {
+  return st.phase === 'bid' && p === prevBidder(st) && p !== st.dealer && st.bids[p] >= 0 && st.bids[st.turn] < 0;
+}
+
+export function changeBid(st, p, b) {
+  if (!canChangeBid(st, p) || !Number.isInteger(b) || b < 0 || b > st.round || b === st.bids[p]) return false;
+  st.bids[p] = b;
+  return true;
+}
+
+/**
+ * Undo: right after playing, you can ask to take your card back. Play pauses until
+ * every other player agrees (one "no" cancels it). Once the next card is played it's
+ * too late, and the player who completes the hand can't undo (the hand is already won).
+ */
+export function canRequestUndo(st, p) {
+  return st.phase === 'play' && !st.undo && st.trick.length > 0 && st.trick[st.trick.length - 1].p === p;
+}
+
+export function requestUndo(st, p) {
+  if (!canRequestUndo(st, p)) return false;
+  st.undo = { p, c: st.trick[st.trick.length - 1].c, yes: [p] };
+  st.undoNo = null;
+  return true;
+}
+
+export function voteUndo(st, voter, agree) {
+  const u = st.undo;
+  if (!u || voter === u.p || u.yes.includes(voter) || !(voter >= 0 && voter < st.n)) return false;
+  if (!agree) {
+    st.undo = null;
+    st.undoNo = { p: u.p, by: voter };
+    return true;
+  }
+  u.yes.push(voter);
+  if (u.yes.length === st.n) {
+    const t = st.trick.pop();
+    st.hands[t.p].push(t.c);
+    st.hands[t.p].sort(sortHand);
+    st.turn = t.p;
+    st.undo = null;
+  }
+  return true;
+}
+
+export function cancelUndo(st, p) {
+  if (!st.undo || st.undo.p !== p) return false;
+  st.undo = null;
+  return true;
+}
+
 /** Cards player p may play now: must follow the led suit if they can. */
 export function legalCards(st, p) {
   const hand = st.hands[p] || [];
@@ -128,7 +185,8 @@ export const roundPoints = (bidN, wonN) =>
 
 /** Player p plays card c. Returns false if not allowed. */
 export function play(st, p, c) {
-  if (st.phase !== 'play' || st.turn !== p || !legalCards(st, p).includes(c)) return false;
+  if (st.phase !== 'play' || st.turn !== p || st.undo || !legalCards(st, p).includes(c)) return false;
+  st.undoNo = null;
   st.hands[p] = st.hands[p].filter((x) => x !== c);
   st.trick.push({ p, c });
   if (st.trick.length < st.n) {
