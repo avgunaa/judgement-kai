@@ -81,9 +81,11 @@ button.card.queue.pre::after { content: 'Next'; position: absolute; left: 50%; b
 .seat .nm { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seat .meta { font-size: 12px; color: var(--mute); white-space: nowrap; }
 .seat .sc { font: 800 18px/1.2 Figtree, sans-serif; }
-.seat .hold { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 4px; min-height: 0; }
-.seat .hold .card.sm.back { width: 14px; height: 20px; border-radius: 3px; border-width: 1px; margin-left: -6px; box-shadow: none; }
+/* Face-down cards on a seat: all of them, squeezed closer together when there are many. */
+.seat .hold { --spread: 90px; display: flex; justify-content: center; align-items: center; gap: 0; margin-top: 4px; min-height: 0; }
+.seat .hold .card.sm.back { width: 14px; height: 20px; border-radius: 3px; border-width: 1px; margin-left: calc(min(10px, var(--spread) / (var(--n, 2) - 1)) - 14px); box-shadow: -1px 0 1px rgba(0, 0, 0, .35); }
 .seat .hold .card.sm.back:first-child { margin-left: 0; }
+@media (max-width: 680px) { .seat .hold { --spread: 52px; } }
 .crown { margin-right: 4px; display: inline-block; animation: crown 1.2s ease-out; }
 @keyframes crown { 0% { transform: translateY(-14px) scale(.4); opacity: 0; } 60% { transform: translateY(2px) scale(1.25); opacity: 1; } 100% { transform: none; } }
 .seat:has(.crown) { border-color: var(--gold); box-shadow: 0 0 22px rgba(242, 193, 78, .55); }

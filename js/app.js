@@ -133,12 +133,12 @@ function tableH(st, me, anchor, pass) {
       // Blind round: you see everyone's card but your own. Nobody's card shows on the hand-over screen.
       hold = me >= 0 && i !== me ? cardH(st.hands[i][0], { cls: 'sm' }) : backH('sm', 'width:38px;height:54px');
     } else if (live && cnt && i !== me) {
-      hold = Array.from({ length: Math.min(cnt, 6) }, () => backH('sm')).join('');
+      hold = Array.from({ length: cnt }, () => backH('sm')).join(''); // every card, overlapping more as the hand grows
     }
     const meta = st.bids[i] >= 0 ? `Bid ${st.bids[i]} · Won ${st.won[i]}` : st.phase === 'bid' ? (st.turn === i ? 'Bidding…' : 'No bid yet') : '';
     return `<div class="seat ${live && st.turn === i ? 'on' : ''}" data-p="${i}" style="${pos(i, narrow ? 38 : 46, 45)}">
       <div class="nm">${crown(i)}${esc(nm(i))}${esc(you(i))}${st.dealer === i ? '<span class="tag" title="Dealer">D</span>' : ''}</div>
-      <div class="meta">${meta}</div><div class="sc">${score}</div>${hold ? `<div class="hold">${hold}</div>` : ''}</div>`;
+      <div class="meta">${meta}</div><div class="sc">${score}</div>${hold ? `<div class="hold" style="--n:${cnt}">${hold}</div>` : ''}</div>`;
   }).join('');
 
   // Cards on the table, each in front of the player who played it
