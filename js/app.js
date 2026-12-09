@@ -3,6 +3,7 @@ import * as E from './engine.js';
 import { firebaseConfig } from './firebase-config.js';
 import * as music from './music.js';
 import * as react from './reactions.js';
+import { animateDeal, stopDeal } from './deal.js';
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -181,8 +182,9 @@ function tableH(st, me, anchor, pass) {
       ${last.d.map((d, i) => `<tr><td>${crown(i)}${esc(nm(i))}</td><td>${last.b[i]}</td><td>${last.w[i]}</td><td class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</td><td>${st.scores[i]}</td></tr>`).join('')}</table></div>`;
     const canAct = M.view === 'local' || me >= 0;
     if (st.phase === 'done') {
-      if (last.r === 1) status = 'Everyone’s card is turned over';
-      ctl += `<div class="bids"><button class="btn" data-act="next" ${!canAct || M.busy ? 'disabled' : ''}>Deal round ${R + 1} · ${esc(nm((st.dealer + 1) % n))} deals</button></div></section>`;
+      status = (last.r === 1 ? 'Everyone’s card is turned over · ' : '') + `Round ${R + 1} in <b class="cdn">${cdLeft}</b>…`;
+      ctl += `<div class="bids cd-row"><span class="cd">Round ${R + 1} in <b class="cdn">${cdLeft}</b>… <span class="mute">${esc(nm((st.dealer + 1) % n))} deals</span></span>
+        ${canAct ? `<button class="btn ghost slim" data-act="next" ${M.busy ? 'disabled' : ''}>Deal now</button>` : ''}</div></section>`;
     } else {
       const w = E.leaders(st).map(nm);
       status = `👑 ${esc(w.join(' and '))} ${w.length > 1 ? 'tie' : 'wins'} with ${Math.max(...st.scores)} points`;
@@ -200,10 +202,11 @@ function tableH(st, me, anchor, pass) {
       const ok = st.phase === 'play' && st.turn === me && !M.busy ? E.legalCards(st, me) : null;
       // Online, while someone else plays, you can tap a card to queue it for your turn.
       const canQueue = !ok && M.view === 'online' && st.phase === 'play' && st.turn !== me;
-      h += `<div class="hand" aria-label="Your hand">${(st.hands[me] || []).map((c) => {
-        if (ok) return ok.includes(c) ? cardH(c, { cls: 'ok', act: true }) : cardH(c, { cls: 'no' });
-        if (canQueue) return cardH(c, { cls: 'queue' + (c === M.pre ? ' pre' : ''), act: 'pre' });
-        return cardH(c);
+      h += `<div class="hand${Date.now() < dealUntil ? ' dealing' : ''}" aria-label="Your hand">${(st.hands[me] || []).map((c, k) => {
+        const style = `--i:${k}`;
+        if (ok) return ok.includes(c) ? cardH(c, { cls: 'ok', act: true, style }) : cardH(c, { cls: 'no', style });
+        if (canQueue) return cardH(c, { cls: 'queue' + (c === M.pre ? ' pre' : ''), act: 'pre', style });
+        return cardH(c, { style });
       }).join('')}</div>`;
     }
   }
@@ -218,6 +221,7 @@ function tableH(st, me, anchor, pass) {
 
 /* ---------- render ---------- */
 function render() {
+  countdown();
   // Keep focus and typing position across re-renders (other players' moves re-render the page).
   const f = document.activeElement, fid = f && f.id, fpos = f && f.selectionStart;
   let h;
@@ -235,6 +239,7 @@ function render() {
   }
   $app.innerHTML = h;
   autoPlay();
+  watchDeals();
   // Only people seated at a table can send reactions.
   react.setAvailable(M.view === 'local' || (M.view === 'online' && !!M.st && (M.st.players || []).includes(M.uid)));
   if (fid) {
@@ -281,9 +286,57 @@ async function leave() {
     try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
   }
   music.stop();
+  clearInterval(cdTimer); cdTimer = 0; cdKey = null; seenKey = null; stopDeal();
   Object.assign(M, { view: 'home', st: null, code: null, unsub: null, unsubR: null, pre: null, err: '', note: '', reveal: -1 });
   render();
 }
+// ---- Between rounds: 3-second countdown, then deal automatically ----
+// Online, every seated player's screen counts down; whoever reaches 0 first deals
+// (the next dealer's screen goes first). The deal is a transaction, so it happens once.
+let cdTimer = 0, cdKey = null, cdLeft = 3;
+const tableKey = () => (M.view === 'local' ? 'local' : M.code);
+function countdown() {
+  const st = M.st;
+  const on = st && (M.view === 'local' || M.view === 'online') && st.phase === 'done';
+  const key = on ? `${tableKey()}:${st.round}:${st.hist.length}` : null;
+  if (key === cdKey) return;
+  clearInterval(cdTimer); cdTimer = 0; cdKey = key; cdLeft = 3;
+  if (!key) return;
+  cdTimer = setInterval(() => {
+    cdLeft--;
+    for (const el of document.querySelectorAll('.cdn')) el.textContent = String(Math.max(cdLeft, 0));
+    if (cdLeft <= 0) { clearInterval(cdTimer); cdTimer = 0; autoNext(); }
+  }, 1000);
+}
+function autoNext() {
+  const st = M.st;
+  if (!st || st.phase !== 'done') return;
+  if (M.view === 'local') { move((s) => E.nextRound(s)); return; }
+  const me = (st.players || []).indexOf(M.uid);
+  if (M.view !== 'online' || me < 0) return;
+  const wait = ((me - (st.dealer + 1) + st.n) % st.n) * 250;
+  setTimeout(() => {
+    if (M.view === 'online' && M.st && M.st.phase === 'done') M.net.apply(M.code, (s) => E.nextRound(s)).catch(() => {}); // someone else dealt first: fine
+  }, wait);
+}
+
+// ---- Dealing animation whenever a fresh round is dealt at the table you're watching ----
+let seenKey = null, dealUntil = 0;
+function watchDeals() {
+  const st = M.st;
+  if (M.view !== 'online' && M.view !== 'local') { seenKey = null; return; }
+  if (!st) return;
+  if (st.phase === 'lobby') { seenKey = 'lobby'; return; }
+  const key = `${st.round}:${st.hist.length}`;
+  if (key === seenKey) return;
+  const prev = seenKey;
+  seenKey = key;
+  if (prev === null || st.phase !== 'bid') return; // joined mid-game: nothing to animate
+  dealUntil = Date.now() + animateDeal(st.dealer, st.n, st.round) + 300;
+  const hand = document.querySelector('.hand');
+  if (hand) hand.classList.add('dealing');
+}
+
 // Pre-selected card: play it as soon as it's your turn, if the rules allow it then.
 let autoTimer = 0;
 function autoPlay() {
@@ -353,6 +406,7 @@ $app.addEventListener('click', (e) => {
       const names = M.lnames.map((v, i) => v.trim() || 'Player ' + (i + 1));
       M.st = E.newGame(names.map((_, i) => 'local' + i), names, M.lrounds || E.maxRounds(names.length));
       Object.assign(M, { view: 'local', reveal: -1, err: '', note: '' });
+      seenKey = 'start';
       music.start();
       render();
       break;
