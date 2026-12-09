@@ -146,7 +146,7 @@ function tableH(st, me, anchor, pass) {
   const played = shown.map((t) => cardH(t.c, { cls: 'played' + (t.p === winner ? ' win' : ''), style: pos(t.p, narrow ? 18 : 22, 21) })).join('');
   const sum = st.bids.filter((b) => b >= 0).reduce((a, b) => a + b, 0);
   const centre = winner >= 0 ? `${esc(nm(winner))} took the hand` : st.phase === 'bid' ? `Bids ${sum} of ${R}` : st.trick.length ? `Lead: ${E.SYM[E.suit(st.trick[0].c)]}` : '';
-  const trump = `<div class="trump-mark ${E.isRed(st.trump) ? 'red' : ''}" role="img" aria-label="Trump: ${E.SUIT_NAME[st.trump]}">${E.SYM[st.trump]}</div>`;
+  const trump = `<div class="trump-mark ${E.isRed(st.trump) ? 'red' : ''}" role="img" aria-label="Trump: ${E.SUIT_NAME[st.trump]}">${E.SYM[st.trump]}\uFE0E</div>`;
   h += `<div class="table"><div class="felt"></div>${trump}<div class="centre"><span class="trump-name">Trump · ${E.SUIT_NAME[st.trump]}</span>${centre ? `<br>${centre}` : ''}</div>${played}${seats}</div>`;
 
   // Status and controls
