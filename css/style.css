@@ -67,7 +67,7 @@ button.card.queue.pre::after { content: 'Next'; position: absolute; left: 50%; b
 .table { position: relative; aspect-ratio: 16 / 10; margin: 52px 4% 54px; container-type: inline-size; }
 /* The trump suit, drawn large and see-through in the middle of the felt. */
 .trump-mark { font-variant-emoji: text; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%); font-size: 240px; font-size: 40cqw; line-height: 1;
-  color: rgba(255, 255, 255, .15); pointer-events: none; user-select: none; }
+  color: #2b2f2d; opacity: .7; pointer-events: none; user-select: none; } /* clubs and spades: dark gray */
 .trump-mark.red { color: #d8343c; opacity: .6; text-shadow: 0 0 18px rgba(255, 80, 90, .45); }
 .trump-name { font-weight: 600; color: var(--ink); opacity: .85; }
 .felt { position: absolute; inset: 6% 7%; border-radius: 50%; background: radial-gradient(70% 70% at 50% 40%, var(--felt), var(--felt-dark));
