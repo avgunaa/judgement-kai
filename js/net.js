@@ -63,6 +63,12 @@ export async function createTable(name) {
   throw fail('busy', 'Couldn’t find a free table code. Try again.');
 }
 
+/** Look at a table without joining it: its state, or null if there's no such table. */
+export async function peek(code) {
+  const s = await fs.getDoc(ref(code));
+  return s.exists() ? fromDb(s.data()) : null;
+}
+
 /** Sit at a table, or watch if the game has already started. Returns 'seated' or 'watching'. */
 export function joinTable(code, name) {
   return fs.runTransaction(db, async (tx) => {
@@ -121,9 +127,14 @@ export function apply(code, fn) {
   });
 }
 
-/** Send a reaction (emoji or GIF file name). Each player has one reactions document, overwritten each time. */
-export function sendReaction(code, kind, v) {
-  return fs.setDoc(fs.doc(db, 'games', code, 'reactions', uid), { kind, v, at: Date.now() });
+/**
+ * Send a reaction (emoji, word or GIF file name). Each person has one reactions document,
+ * overwritten each time. Watchers add their name, since they have no seat to show it over.
+ */
+export function sendReaction(code, kind, v, watcherName) {
+  const d = { kind, v, at: Date.now() };
+  if (watcherName !== undefined) d.name = String(watcherName).slice(0, 16);
+  return fs.setDoc(fs.doc(db, 'games', code, 'reactions', uid), d);
 }
 
 /** Call onReaction(uid, kind, value) for each reaction sent after we started listening. */
@@ -134,7 +145,7 @@ export function watchReactions(code, onReaction) {
     for (const ch of snap.docChanges()) {
       if (ch.type === 'removed') continue;
       const d = ch.doc.data();
-      if (d && typeof d.kind === 'string' && typeof d.v === 'string') onReaction(ch.doc.id, d.kind, d.v);
+      if (d && typeof d.kind === 'string' && typeof d.v === 'string') onReaction(ch.doc.id, d.kind, d.v, typeof d.name === 'string' ? d.name : '');
     }
   }, () => {});
 }

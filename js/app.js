@@ -17,7 +17,7 @@ const M = {
   view: 'home', // home | online | local
   net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
   uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
-  code: null, st: null, snap: null, optimistic: null, unsub: null, unsubR: null, pre: null, watching: false, rounds: 0,
+  code: null, st: null, snap: null, optimistic: null, unsub: null, unsubR: null, pre: null, inviteInfo: null, watching: false, rounds: 0,
   lnames: ['', ''], lrounds: 0, reveal: -1,
 };
 
@@ -57,7 +57,8 @@ function homeH() {
       <div class="row"><label for="name">Your name</label><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" style="flex:1;max-width:240px"></div>
       <div class="row" style="margin-top:10px"><button class="btn" data-act="create" ${M.busy ? 'disabled' : ''}>Start a table</button>
       <span class="mute">or</span><input id="code" maxlength="4" placeholder="Code" value="${esc(M.codeIn)}" style="width:110px;text-transform:uppercase" autocomplete="off">
-      <button class="btn ghost" data-act="join" ${M.busy ? 'disabled' : ''}>Join</button></div>`;
+      <button class="btn ghost" data-act="join" ${M.busy ? 'disabled' : ''}>Join</button>
+      <button class="btn ghost" data-act="watch" ${M.busy ? 'disabled' : ''}>Watch</button></div>`;
   }
   const maxL = E.maxRounds(M.lnames.length);
   return `<div class="hero"><div><h1>Judgement</h1><p class="mute" style="margin:10px 0 0">Bid how many hands you’ll win, then win exactly that many. Two to eight players.</p></div><div class="fan">${fan}</div></div>
@@ -74,11 +75,18 @@ function homeH() {
 /* ---------- invite link: straight to the table ---------- */
 function inviteH() {
   let body;
-  if (M.netState === 'connecting' || (M.busy && !M.err)) body = '<p class="mute">Finding the table…</p>';
+  const info = M.inviteInfo; // null while looking; 'missing' | 'started' | 'lobby'
+  if (M.netState === 'connecting' || ((M.busy || !info) && !M.err && M.netState === 'ready')) body = '<p class="mute">Finding the table…</p>';
   else if (M.netState !== 'ready') body = '<p>Couldn’t connect to the game server. Check your connection and reload.</p>';
-  else {
+  else if (info === 'missing') body = `<p style="margin:0">There’s no table with code ${esc(M.codeIn)}. It may have closed, or the link may be wrong.</p>`;
+  else if (info === 'started') {
+    body = `<p style="margin-top:0">This game has already started, so the seats are taken. You can still watch.</p>
+      <div class="row"><button class="btn" data-act="watch" ${M.busy ? 'disabled' : ''}>Watch the game</button></div>`;
+  } else {
     body = `<div class="row"><label for="name">Your name</label><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" style="flex:1;max-width:240px"></div>
-      <div class="row" style="margin-top:12px"><button class="btn" data-act="join" ${M.busy ? 'disabled' : ''}>Join table ${esc(M.codeIn)}</button></div>`;
+      <div class="row" style="margin-top:12px"><button class="btn" data-act="join" ${M.busy ? 'disabled' : ''}>Join as a player</button>
+        <button class="btn ghost" data-act="watch" ${M.busy ? 'disabled' : ''}>Just watch</button></div>
+      <p class="small mute" style="margin-bottom:0">Watchers see the table live but nobody’s cards, and don’t need a name.</p>`;
   }
   return `<h1 style="font-size:clamp(40px,7vw,64px)">Judgement</h1>
   <p class="mute" style="margin:8px 0 0">You’re invited to table <b style="color:var(--ink);letter-spacing:.1em">${esc(M.codeIn)}</b>.</p>
@@ -93,6 +101,10 @@ function lobbyH(st) {
   ${errH()}
   <section class="panel"><p style="margin-top:0">Friends join with code <b style="font-size:24px;letter-spacing:.12em">${esc(M.code)}</b> or this link:</p>
     <div class="row"><input readonly value="${esc(inviteLink())}" style="flex:1" aria-label="Invite link"><button class="btn ghost" data-act="copy">Copy link</button></div></section>
+  ${!st.players.includes(M.uid) ? `<section class="panel"><h2>You’re watching</h2>
+    ${n < E.MAX_PLAYERS ? `<p class="small mute" style="margin-top:0">Want to play instead? Sit down before the host deals.</p>
+    <div class="row"><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" aria-label="Your name" style="flex:1;max-width:240px">
+      <button class="btn" data-act="sit" ${M.busy ? 'disabled' : ''}>Sit down and play</button></div>` : '<p class="small mute" style="margin:0">The table is full.</p>'}</section>` : ''}
   <section class="panel"><h2>${n} at the table</h2><ul>${st.players.map((id, i) => `<li>${esc(st.names[i] || 'Player ' + (i + 1))}${id === M.uid ? ' (you)' : ''}${id === st.host ? ' <span class="tag">HOST</span>' : ''}</li>`).join('')}</ul>
     ${host ? `<div class="row"><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="${maxR}" value="${Math.min(M.rounds || maxR, maxR)}" style="width:90px"><span class="small mute">up to ${maxR} with ${Math.max(n, 2)} players</span></div>
       <div class="row" style="margin-top:12px"><button class="btn" data-act="start" ${n < 2 || M.busy ? 'disabled' : ''}>Deal the first round</button>
@@ -278,8 +290,8 @@ function render() {
   $app.innerHTML = h;
   autoPlay();
   watchDeals();
-  // Only people seated at a table can send reactions.
-  react.setAvailable(M.view === 'local' || (M.view === 'online' && !!M.st && (M.st.players || []).includes(M.uid)));
+  // Everyone at a table can send reactions: players and watchers alike.
+  react.setAvailable(M.view === 'local' || (M.view === 'online' && !!M.st));
   if (fid) {
     const el = document.getElementById(fid);
     if (el) { el.focus(); try { if (fpos != null) el.setSelectionRange(fpos, fpos); } catch { /* number inputs */ } }
@@ -305,11 +317,13 @@ const needName = () => {
   return false;
 };
 function enterOnline(code, seat) {
-  Object.assign(M, { view: 'online', code, st: null, err: '', note: seat === 'watching' ? 'That game has already started, so you’re watching.' : '' });
+  Object.assign(M, { view: 'online', code, st: null, err: '', note: seat === 'watching' ? 'That game had already started, so you’re watching.' : '' });
   try { history.replaceState(null, '', '#' + code); } catch { /* ignore */ }
-  M.unsubR = M.net.watchReactions(code, (uid, kind, v) => {
+  M.unsubR = M.net.watchReactions(code, (uid, kind, v, name) => {
     const st = M.st, i = st && st.players ? st.players.indexOf(uid) : -1;
-    react.show(st && st.phase !== 'lobby' ? i : -1, kind, v, i >= 0 ? st.names[i] : '');
+    // Players' reactions pop over their seat; watchers' show at the bottom with their name.
+    const who = i >= 0 ? st.names[i] : name ? `${name} (watching)` : 'A watcher';
+    react.show(st && st.phase !== 'lobby' ? i : -1, kind, v, who);
   });
   M.unsub = M.net.watch(code, (st) => {
     M.snap = st;
@@ -455,6 +469,16 @@ $app.addEventListener('click', (e) => {
       guard(async () => enterOnline(code, await M.net.joinTable(code, M.name)));
       break;
     }
+    case 'watch': {
+      const code = (M.view === 'invite' ? M.codeIn : M.codeIn.trim().toUpperCase());
+      if (!/^[A-Z]{4}$/.test(code)) { M.err = 'Enter the four-letter table code.'; render(); break; }
+      guard(async () => {
+        if (!(await M.net.peek(code))) throw Object.assign(new Error(`There’s no table with code ${code}.`), { code: 'missing' });
+        enterOnline(code, 'chose-watch');
+      });
+      break;
+    }
+    case 'sit': if (!needName()) guard(async () => { const r = await M.net.joinTable(M.code, M.name); if (r !== 'seated') M.note = 'The game started before you sat down, so you’re watching.'; }); break;
     case 'copy': navigator.clipboard?.writeText(inviteLink()).then(() => { M.note = 'Link copied.'; render(); }, () => {}); break;
     case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length))); break;
     case 'leave': leave(); break;
@@ -504,7 +528,13 @@ react.init((kind, v) => {
     const st = M.st, live = st.phase === 'bid' || st.phase === 'play';
     react.show(live ? st.turn : -1, kind, v, live ? st.names[st.turn] : 'Table');
   } else if (M.view === 'online' && M.net) {
-    M.net.sendReaction(M.code, kind, v).catch((e) => { M.err = errText(e); render(); });
+    const watching = !(M.st && (M.st.players || []).includes(M.uid));
+    M.net.sendReaction(M.code, kind, v, watching ? M.name.trim() : undefined).catch((e) => {
+      M.err = e && e.code === 'permission-denied' && watching
+        ? 'Watchers’ reactions need the latest Firebase rules: ask the table’s owner to publish firestore.rules again.'
+        : errText(e);
+      render();
+    });
   }
 });
 
@@ -523,10 +553,16 @@ if (configured) {
       console.error(e);
       M.netState = 'failed';
     }
-    // Invite link and a name from last time: sit down without any clicks.
-    if (M.netState === 'ready' && M.view === 'invite' && M.name.trim()) {
+    // Invite link: if you already have a seat there (e.g. after a reload), sit straight back down.
+    // Otherwise show the invite screen, where you choose to play or just watch.
+    if (M.netState === 'ready' && M.view === 'invite') {
       const code = M.codeIn;
-      guard(async () => enterOnline(code, await M.net.joinTable(code, M.name.trim())));
-    } else if (M.view === 'home' || M.view === 'invite') render();
+      try {
+        const st = await M.net.peek(code);
+        if (st && (st.players || []).includes(M.uid)) { enterOnline(code, 'seated'); return; }
+        M.inviteInfo = !st ? 'missing' : st.phase === 'lobby' ? 'lobby' : 'started';
+      } catch (e) { M.err = errText(e); M.inviteInfo = 'lobby'; }
+    }
+    if (M.view === 'home' || M.view === 'invite') render();
   })();
 }

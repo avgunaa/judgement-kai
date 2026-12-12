@@ -40,14 +40,16 @@ service cloud.firestore {
       allow delete: if signedIn() && before().host == request.auth.uid;
     }
 
-    // Reactions: one document per player at games/{CODE}/reactions/{their uid}.
-    // Anyone signed in can see them; you can only send your own, and only while seated at that table.
+    // Reactions: one document per person at games/{CODE}/reactions/{their uid}.
+    // Anyone signed in can see them and send their own, players and watchers alike,
+    // to a table that exists. Watchers include a short name.
     match /games/{code}/reactions/{uid} {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null
         && request.auth.uid == uid
-        && request.auth.uid in get(/databases/$(database)/documents/games/$(code)).data.players
-        && request.resource.data.keys().hasOnly(['kind', 'v', 'at'])
+        && exists(/databases/$(database)/documents/games/$(code))
+        && request.resource.data.keys().hasOnly(['kind', 'v', 'at', 'name'])
+        && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 16))
         && request.resource.data.kind in ['emoji', 'gif']
         && request.resource.data.v is string
         && request.resource.data.v.size() <= 80;

@@ -88,6 +88,8 @@ When you sit down at a table, a YouTube Music playlist starts playing in a small
 
 **Reactions:** tap the 😀 button at the bottom-left to send an emoji or a GIF. It pops up over your seat on everyone's screen, and you can send one every two seconds. Next to the emojis are your group's word reactions (Sekar, Blitz, Cut, Douglas); to change them, edit the `WORDS` list at the top of `js/reactions.js`. To add GIFs your group likes, see [`gifs/README.md`](gifs/README.md).
 
+**Watching:** anyone with the link can choose **Just watch** instead of **Join as a player**, and the home page has a **Watch** button next to Join. Watchers see the table live, but not anyone's cards, so they can't tip off a player. They can send reactions, which show at the bottom of the screen with their name. A watcher can still sit down while the table is in the lobby, if there's a free seat. Once a game has started, new arrivals can only watch.
+
 If someone reloads the page, they get their seat back, as long as they use the same browser on the same device. Anyone who joins after the game has started can watch but not play.
 
 ## How it works
