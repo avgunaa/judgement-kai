@@ -24,7 +24,8 @@ const M = {
 /* ---------- small renderers ---------- */
 function cardH(c, { cls = '', act = false, style = '' } = {}) {
   const s = E.suit(c);
-  const inner = `<span class="ix">${esc(E.rankLabel(c))}<br>${E.SYM[s] || ''}</span><span class="pip">${E.SYM[s] || ''}</span>`;
+  // One suit symbol per card: the big one in the middle. The corner shows just the rank.
+  const inner = `<span class="ix">${esc(E.rankLabel(c))}</span><span class="pip">${E.SYM[s] || ''}</span>`;
   const k = `card${E.isRed(s) ? ' red' : ''} ${cls}`;
   return act
     ? `<button class="${k}" data-act="${act === true ? 'play' : act}" data-c="${esc(c)}" aria-label="${esc(E.rankLabel(c) + ' of ' + E.SUIT_NAME[s])}" style="${style}">${inner}</button>`
