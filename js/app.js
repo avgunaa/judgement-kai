@@ -223,8 +223,13 @@ function tableH(st, me, anchor, pass) {
     } else {
       const w = E.leaders(st).map(nm);
       status = `👑 ${esc(w.join(' and '))} ${w.length > 1 ? 'tie' : 'wins'} with ${Math.max(...st.scores)} points`;
-      ctl += `<div class="bids"><button class="btn" data-act="again" ${!canAct || M.busy ? 'disabled' : ''}>Play again</button>
-        ${isHostHere(st) ? `<button class="btn ghost" data-act="to-lobby" ${M.busy ? 'disabled' : ''}>Back to lobby</button>` : ''}</div>
+      // The game never restarts on its own: online, the host decides (Play again or Back to lobby).
+      const hostIdx = M.view === 'online' ? (st.players || []).indexOf(st.host) : -1;
+      ctl += M.view === 'local' || isHostHere(st)
+        ? `<div class="bids"><button class="btn" data-act="again" ${M.busy ? 'disabled' : ''}>Play again</button>
+        ${isHostHere(st) ? `<button class="btn ghost" data-act="to-lobby" ${M.busy ? 'disabled' : ''}>Back to lobby</button>` : ''}</div>`
+        : `<p class="mute" style="text-align:center">Waiting for ${hostIdx >= 0 ? esc(nm(hostIdx)) + ', the host,' : 'the host'} to start the next game…</p>`;
+      ctl += `
         ${isHostHere(st) ? '<p class="small mute" style="text-align:center">Back to lobby lets new people join, and lets you remove anyone, before the next game.</p>' : ''}</section>`;
     }
   }

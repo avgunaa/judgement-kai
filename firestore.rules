@@ -51,8 +51,10 @@ service cloud.firestore {
                     && after().players.size() == before().players.size() && after().players.hasAll(before().players)))
             // Only the host deals a new game from the lobby,
             && (before().phase != 'lobby' || after().phase == 'lobby' || isHost())
-            // and only the host sends a table back to the lobby (ending a game, or reopening it after one).
-            && (after().phase != 'lobby' || before().phase == 'lobby' || isHost()))
+            // only the host sends a table back to the lobby (ending a game, or reopening it after one),
+            && (after().phase != 'lobby' || before().phase == 'lobby' || isHost())
+            // and only the host starts a new game once one is over (Play again).
+            && (before().phase != 'over' || after().phase == 'over' || isHost()))
         );
 
       allow delete: if signedIn() && before().host == request.auth.uid;
