@@ -103,7 +103,7 @@ th:first-child, td:first-child { text-align: left; }
 @media (max-width: 680px) {
   .hero { grid-template-columns: 1fr; } .fan { height: 180px; order: -1; }
   .fan .card { width: 84px; height: 120px; } .fan .card .pip { font-size: 40px; }
-  .table { aspect-ratio: 1 / 1.1; margin: 26px 2% 50px; }
+  .table { aspect-ratio: 1 / 1.1; margin: 62px 2% 50px; } /* room for the top seat below the header */
   .felt { inset: 9% 9%; box-shadow: 0 0 0 9px var(--rim), 0 0 0 12px var(--rim-dark), 0 18px 36px rgba(0, 0, 0, .5), inset 0 0 40px rgba(0, 0, 0, .35); }
   .seat { width: 86px; padding: 4px 5px; border-radius: 9px; }
   .seat .nm { font-size: 12px; } .seat .meta { font-size: 11px; } .seat .sc { font-size: 15px; }
@@ -194,3 +194,13 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
 /* Change your bid */
 .rebid { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; margin-top: 12px; }
 .rebid .btn.slim { min-width: 40px; }
+
+/* Custom messages */
+.react-msg { display: flex; gap: 6px; }
+.react-text { flex: 1; min-width: 0; min-height: 42px; }
+.react-hint { margin: 6px 2px 0; font-size: 12px; color: var(--mute); }
+.react-count { font-variant-numeric: tabular-nums; }
+.bubble .r-text { position: relative; display: inline-block; font: 700 18px/1.2 Figtree, sans-serif; white-space: nowrap; padding: 8px 14px; border-radius: 14px;
+  background: var(--card); color: var(--black); box-shadow: 0 8px 20px rgba(0, 0, 0, .45); }
+.bubble:not(.toast) .r-text::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: var(--card); }
+.bubble.toast .r-text { font-size: 14px; padding: 4px 10px; box-shadow: none; }

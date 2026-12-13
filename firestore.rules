@@ -50,9 +50,9 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/games/$(code))
         && request.resource.data.keys().hasOnly(['kind', 'v', 'at', 'name'])
         && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 16))
-        && request.resource.data.kind in ['emoji', 'gif']
+        && request.resource.data.kind in ['emoji', 'gif', 'text']
         && request.resource.data.v is string
-        && request.resource.data.v.size() <= 80;
+        && request.resource.data.v.size() <= (request.resource.data.kind == 'text' ? 40 : 80); // the app limits messages to 10 characters; 40 leaves room for emoji
     }
   }
 }

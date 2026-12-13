@@ -9,12 +9,19 @@ export const EMOJIS = ['😂', '🤣', '🔥', '😎', '😱', '😭', '🤯', '
 // They travel exactly like emojis, so changing the list needs no Firebase changes.
 export const WORDS = ['Sekar', 'Blitz', 'Cut', 'Douglas'];
 const COOLDOWN = 2000; // ms between reactions from one player
+export const MAX_TEXT = 10; // characters in a custom message
+
+/** A custom message as it may be sent and shown: one line, no hidden control characters, at most MAX_TEXT characters. */
+export const cleanText = (s) => Array.from(String(s ?? '')
+  .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+  .replace(/\s+/g, ' ').trim()).slice(0, MAX_TEXT).join('');
 const FILE_OK = /^[\w.-]+\.(gif|webp|png|jpe?g)$/i;
 
 let gifs = []; // [{file, label}]
 let send = null; // (kind, value) => void, set by init()
 let ui, picker, layer;
-let tab = 'emoji';
+let tab = 'emoji'; // 'emoji' | 'text' | 'gif' (GIFs only if the pack has any)
+let draft = ''; // the message being typed, kept if the picker closes
 let lastSent = 0;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -36,14 +43,20 @@ export function init(onSend) {
   picker.addEventListener('click', (e) => {
     const t = e.target.closest('[data-tab]');
     if (t) { tab = t.dataset.tab; paint(); return; }
+    if (e.target.closest('[data-send-text]')) { sendText(); return; }
     const b = e.target.closest('[data-kind]');
-    if (!b) return;
-    const now = Date.now();
-    if (now - lastSent < COOLDOWN) { picker.classList.add('wait'); setTimeout(() => picker.classList.remove('wait'), 400); return; }
-    lastSent = now;
-    toggle(false);
-    send(b.dataset.kind, b.dataset.v);
+    if (b) trySend(b.dataset.kind, b.dataset.v);
   });
+  // The message box: at most MAX_TEXT characters (emoji count as one), with a live counter.
+  picker.addEventListener('input', (e) => {
+    if (!e.target.matches('.react-text')) return;
+    const chars = Array.from(e.target.value);
+    if (chars.length > MAX_TEXT) e.target.value = chars.slice(0, MAX_TEXT).join('');
+    draft = e.target.value;
+    const n = picker.querySelector('.react-count');
+    if (n) n.textContent = `${Array.from(draft).length}/${MAX_TEXT}`;
+  });
+  picker.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.react-text')) { e.preventDefault(); sendText(); } });
   document.addEventListener('pointerdown', (e) => { if (!picker.hidden && !ui.contains(e.target)) toggle(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !picker.hidden) toggle(false); });
 
@@ -59,6 +72,21 @@ export function init(onSend) {
     .catch(() => {});
 }
 
+function trySend(kind, v) {
+  const now = Date.now();
+  if (now - lastSent < COOLDOWN) { picker.classList.add('wait'); setTimeout(() => picker.classList.remove('wait'), 400); return false; }
+  lastSent = now;
+  toggle(false);
+  send(kind, v);
+  return true;
+}
+
+function sendText() {
+  const v = cleanText(draft);
+  if (!v) { picker.querySelector('.react-text')?.focus(); return; }
+  if (trySend('text', v)) draft = '';
+}
+
 function toggle(force) {
   const open = force ?? picker.hidden;
   picker.hidden = !open;
@@ -67,10 +95,16 @@ function toggle(force) {
 }
 
 function paint() {
+  if (tab === 'gif' && !gifs.length) tab = 'emoji';
   const tabs = `<div class="react-tabs"><button type="button" data-tab="emoji" class="${tab === 'emoji' ? 'on' : ''}">Reactions</button>
-    <button type="button" data-tab="gif" class="${tab === 'gif' ? 'on' : ''}">GIFs</button></div>`;
+    <button type="button" data-tab="text" class="${tab === 'text' ? 'on' : ''}">Message</button>
+    ${gifs.length ? `<button type="button" data-tab="gif" class="${tab === 'gif' ? 'on' : ''}">GIFs</button>` : ''}</div>`;
   let body;
-  if (tab === 'emoji') {
+  if (tab === 'text') {
+    body = `<div class="react-msg"><input class="react-text" type="text" value="${esc(draft)}" placeholder="Say something…" aria-label="Message, up to ${MAX_TEXT} characters" autocomplete="off" enterkeyhint="send">
+      <button type="button" class="btn slim" data-send-text>Send</button></div>
+      <p class="react-hint"><span class="react-count">${Array.from(draft).length}/${MAX_TEXT}</span> · pops up over your seat for everyone</p>`;
+  } else if (tab === 'emoji') {
     body = `<div class="react-words">${WORDS.map((w) => `<button type="button" class="react-word" data-kind="emoji" data-v="${esc(w)}" aria-label="Send ${esc(w)}">${esc(w)}</button>`).join('')}</div>`
       + `<div class="react-grid">${EMOJIS.map((e) => `<button type="button" class="react-emoji" data-kind="emoji" data-v="${e}" aria-label="Send ${e}">${e}</button>`).join('')}</div>`;
   } else if (!gifs.length) {
@@ -79,9 +113,10 @@ function paint() {
     body = `<div class="react-grid gifs">${gifs.map((g) => `<button type="button" class="react-gif" data-kind="gif" data-v="${esc(g.file)}" title="${esc(g.label)}" aria-label="Send GIF: ${esc(g.label)}"><img src="gifs/${esc(g.file)}" alt="" loading="lazy"></button>`).join('')}</div>`;
   }
   picker.innerHTML = tabs + body;
+  if (tab === 'text') { const t = picker.querySelector('.react-text'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
 }
 
-/** Show or hide the 😀 button (only people seated at a table can react). */
+/** Show or hide the 😀 button. */
 export function setAvailable(on) {
   if (!ui) return;
   ui.hidden = !on;
@@ -96,6 +131,7 @@ export function show(i, kind, v, name) {
   if (!layer) return;
   let inner;
   if (kind === 'emoji' && EMOJIS.includes(v)) inner = `<span class="r-emoji">${v}</span>`;
+  else if (kind === 'text' && cleanText(v) === v && v) inner = `<span class="r-text">${esc(v)}</span>`;
   else if (kind === 'emoji' && WORDS.includes(v)) { inner = `<span class="r-word">${esc(v)}</span>`; kind = 'word'; }
   else if (kind === 'gif' && FILE_OK.test(v) && gifs.some((g) => g.file === v)) {
     const g = gifs.find((x) => x.file === v);
@@ -107,7 +143,7 @@ export function show(i, kind, v, name) {
   if (seat) {
     const r = seat.getBoundingClientRect();
     el.className = `bubble ${kind}`;
-    const half = kind === 'gif' ? 84 : kind === 'word' ? 72 : 32; // keep the whole bubble on screen
+    const half = kind === 'gif' ? 84 : kind === 'word' || kind === 'text' ? 80 : 32; // keep the whole bubble on screen
     const x = Math.min(Math.max(r.left + r.width / 2, half + 8), document.documentElement.clientWidth - half - 8);
     el.style.left = `${x + window.scrollX}px`;
     // Emojis rise from the top of the seat; GIFs pop up centred on it so they never leave the screen.
