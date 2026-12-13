@@ -8,6 +8,7 @@ export const EMOJIS = [
   '😂', '🤣', '🔥', '😎', '😱', '😭', '🤯', '💀', '👏', '🙏', '🤡', '😡',
   '🤦', '🧨', '👋', // facepalm, matchstick (closest emoji: firecracker), wave
   '🙄', '😤', '🥲', '🫡', '🤫', '👀', '🤝', '🎉', '😈',
+  '❤️', '😘', '🥰', '😍', '🤗', '💔', // heart, kiss, and friends
 ];
 // Your group's own word reactions. Edit this list to add more (keep each under 20 characters).
 // They travel exactly like emojis, so changing the list needs no Firebase changes.
