@@ -14,7 +14,7 @@ export const EMOJIS = [
 // They travel exactly like emojis, so changing the list needs no Firebase changes.
 export const WORDS = ['Sekar', 'Blitz', 'Cut', 'Douglas'];
 const COOLDOWN = 2000; // ms between reactions from one player
-export const MAX_TEXT = 10; // characters in a custom message
+export const MAX_TEXT = 20; // characters in a custom message
 
 /** A custom message as it may be sent and shown: one line, no hidden control characters, at most MAX_TEXT characters. */
 export const cleanText = (s) => Array.from(String(s ?? '')
@@ -148,16 +148,18 @@ export function show(i, kind, v, name) {
   if (seat) {
     const r = seat.getBoundingClientRect();
     el.className = `bubble ${kind}`;
-    const half = kind === 'gif' ? 84 : kind === 'word' || kind === 'text' ? 80 : 32; // keep the whole bubble on screen
-    const x = Math.min(Math.max(r.left + r.width / 2, half + 8), document.documentElement.clientWidth - half - 8);
-    el.style.left = `${x + window.scrollX}px`;
+    el.innerHTML = inner;
     // Emojis rise from the top of the seat; GIFs pop up centred on it so they never leave the screen.
     el.style.top = `${(kind === 'gif' ? r.top + r.height / 2 : r.top) + window.scrollY}px`;
-    el.innerHTML = inner;
+    layer.appendChild(el);
+    // Keep the whole bubble on screen, however wide it turned out (long messages are wider).
+    const half = Math.min(el.offsetWidth / 2, document.documentElement.clientWidth / 2 - 8);
+    const x = Math.min(Math.max(r.left + r.width / 2, half + 8), document.documentElement.clientWidth - half - 8);
+    el.style.left = `${x + window.scrollX}px`;
   } else {
     el.className = `bubble toast ${kind}`;
     el.innerHTML = `${inner}<span class="r-name">${esc(name || 'Someone')}</span>`;
+    layer.appendChild(el);
   }
-  layer.appendChild(el);
   setTimeout(() => el.remove(), kind === 'gif' ? 4200 : 3000);
 }

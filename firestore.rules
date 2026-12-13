@@ -72,7 +72,7 @@ service cloud.firestore {
         && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 16))
         && request.resource.data.kind in ['emoji', 'gif', 'text']
         && request.resource.data.v is string
-        && request.resource.data.v.size() <= (request.resource.data.kind == 'text' ? 40 : 80); // the app limits messages to 10 characters; 40 leaves room for emoji
+        && request.resource.data.v.size() <= 80; // the app limits messages to 20 characters; 80 leaves room for emoji
     }
   }
 }
