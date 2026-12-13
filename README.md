@@ -14,7 +14,7 @@ There's also a **one-device mode**, where you pass a phone or laptop around. It 
 - **Bidding:** bidding starts with the player left of the dealer. Each player bids 0 to R. From round 2 on, the dealer bids last and can't make the total equal R. You can change your bid until the next player bids (the dealer can't, as the last to bid).
 - **Playing:** the first bidder leads the first hand. If you have the led suit, you must play it. If you don't, play any card, and a trump card cuts. The highest trump wins the hand. If no trump was played, the highest card of the led suit wins (ace is high). The winner leads the next hand.
 - **Undo:** right after playing a card, you can ask to take it back. Play pauses until every other player agrees, and one "No" keeps the card on the table. Once the next card is played it's too late, so the player who completes a hand can't undo.
-- **Scoring:** if you win exactly your bid B, you score 10 × B (a bid of 0 made scores 5). If you miss, you lose 10 points for each hand you're off by. The highest total at the end wins.
+- **Scoring:** if you win exactly your bid B, you score 10 × B (a bid of 0 made scores 5). If you miss, you lose 10 points for each hand you're off by. The highest total at the end wins. **Play again** shuffles everyone into new seats, so you sit next to someone new.
 
 ## Set it up (about 15 minutes)
 

@@ -215,9 +215,29 @@ export function nextRound(st, rng = cryptoRng) {
   return true;
 }
 
-export function playAgain(st, rng = cryptoRng) {
+/**
+ * A new seating order (indexes into the old one). It's never the same circle rotated, and
+ * with 4 or more players never the same circle mirrored either, so people end up next to
+ * someone new. (3 players have only the mirror to choose; 2 players have one arrangement.)
+ */
+export function reseat(n, rng = cryptoRng) {
+  const rotated = (perm) => perm.every((v, i) => v === (perm[0] + i) % n);
+  const mirrored = (perm) => perm.every((v, i) => v === (perm[0] - i + n) % n);
+  const sameCircle = (perm) => rotated(perm) || (n >= 4 && mirrored(perm));
+  let perm;
+  for (let tries = 0; tries < 50; tries++) {
+    perm = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) { const j = rng(i + 1); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+    if (n < 3 || !sameCircle(perm)) break;
+  }
+  return perm;
+}
+
+/** Start a new game with the same players. Seats are shuffled unless shuffle is false. */
+export function playAgain(st, rng = cryptoRng, { shuffle = true } = {}) {
   if (st.phase !== 'over') return false;
-  const g = newGame(st.players, st.names, st.total, rng);
+  const order = shuffle ? reseat(st.n, rng) : st.players.map((_, i) => i);
+  const g = newGame(order.map((i) => st.players[i]), order.map((i) => st.names[i]), st.total, rng);
   g.seq = st.seq;
   Object.assign(st, g);
   return true;

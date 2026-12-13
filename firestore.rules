@@ -33,7 +33,9 @@ service cloud.firestore {
           ||
           // Players run the game. Seats are fixed once it starts, and only the host deals the first round.
           (isPlayer()
-            && (before().phase == 'lobby' || after().players == before().players)
+            && (before().phase == 'lobby' || after().players == before().players
+                // Play again: the same people, shuffled into new seats.
+                || (before().phase == 'over' && after().players.size() == before().players.size() && after().players.hasAll(before().players)))
             && (before().phase != 'lobby' || after().phase == 'lobby' || request.auth.uid == before().host))
         );
 

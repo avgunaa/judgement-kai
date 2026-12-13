@@ -38,7 +38,7 @@ const RULES = `<details class="panel"><summary>How to play</summary><ul>
 <li><b>Bid:</b> starting left of the dealer, everyone bids 0 to R hands. From round 2 on, the dealer bids last and can’t make the bids add up to R. You can change your bid until the next player bids (the dealer can’t).</li>
 <li><b>Play:</b> the first bidder leads. Follow the led suit if you can; otherwise play anything. Highest trump wins, else the highest card of the led suit (ace high). The winner leads the next hand.</li>
 <li><b>Undo:</b> right after playing, you can ask to take your card back. Play pauses until everyone else agrees; one “No” keeps it on the table. It’s too late once the next card is played, so whoever completes a hand can’t undo.</li>
-<li><b>Score:</b> hit your bid exactly for 10 × bid (a bid of 0 made is 5). Miss by X and lose 10 × X. Highest total at the end wins.</li></ul></details>`;
+<li><b>Score:</b> hit your bid exactly for 10 × bid (a bid of 0 made is 5). Miss by X and lose 10 × X. Highest total at the end wins. <b>Play again</b> shuffles everyone into new seats.</li></ul></details>`;
 
 const errH = () => (M.err ? `<div class="err" role="alert">${esc(M.err)}</div>` : '') + (M.note ? `<div class="note">${esc(M.note)}</div>` : '');
 
@@ -515,7 +515,19 @@ $app.addEventListener('click', (e) => {
     case 'undo-no-local': move((s) => !!s.undo && E.voteUndo(s, (s.undo.p + 1) % s.n, false)); break;
     case 'pre': { const c = b.dataset.c; M.pre = M.pre === c ? null : c; M.note = ''; render(); break; }
     case 'next': move((s) => E.nextRound(s), { instant: false }); break; // shuffles: wait for the server's deal
-    case 'again': move((s) => E.playAgain(s), { instant: false }); break;
+    case 'again':
+      if (M.view === 'local') { move((s) => E.playAgain(s)); break; }
+      // New seats for everyone. If Firebase still has the old rules (which lock seats), restart without shuffling.
+      guard(async () => {
+        try {
+          await M.net.apply(M.code, (s) => E.playAgain(s));
+        } catch (e) {
+          if (!e || e.code !== 'permission-denied') throw e;
+          await M.net.apply(M.code, (s) => E.playAgain(s, undefined, { shuffle: false }));
+          M.note = 'New game started with the same seats. To shuffle seats on Play again, publish the latest firestore.rules in Firebase.';
+        }
+      });
+      break;
   }
 });
 

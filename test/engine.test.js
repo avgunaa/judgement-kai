@@ -152,3 +152,28 @@ test('undo needs everyone to agree, pauses play, and is gone once the next card 
   assert.equal(st.trick.length, 0);
   assert.ok(!E.requestUndo(st, 2));
 });
+
+test('play again shuffles seats into a new arrangement (3+ players)', () => {
+  for (let n = 3; n <= 8; n++) {
+    for (let rep = 0; rep < 50; rep++) {
+      const st = E.newGame(ids(n), ids(n).map((x) => x.toUpperCase()));
+      st.phase = 'over';
+      const before = st.players.slice();
+      assert.ok(E.playAgain(st));
+      assert.deepEqual(st.players.slice().sort(), before.slice().sort(), 'same people');
+      st.players.forEach((p, i) => assert.equal(st.names[i], p.toUpperCase(), 'names move with their players'));
+      const k = before.indexOf(st.players[0]);
+      const rotated = st.players.every((p, i) => p === before[(k + i) % n]);
+      assert.ok(!rotated, 'not the same circle');
+      const mirrored = st.players.every((p, i) => p === before[(k - i + n) % n]);
+      if (n >= 4) assert.ok(!mirrored, 'not the same circle reversed');
+      assert.equal(st.round, 1);
+      assert.deepEqual(st.scores, Array(n).fill(0));
+    }
+  }
+  const two = E.newGame(ids(2), ids(2)); two.phase = 'over';
+  assert.ok(E.playAgain(two));
+  const keep = E.newGame(ids(4), ids(4)); keep.phase = 'over';
+  assert.ok(E.playAgain(keep, undefined, { shuffle: false }));
+  assert.deepEqual(keep.players, ids(4));
+});
