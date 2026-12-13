@@ -24,7 +24,7 @@ function randomGame(n) {
 }
 
 test('rounds are min(10, floor(52 / n))', () => {
-  assert.deepEqual([2, 3, 4, 5, 6, 7, 8].map(E.maxRounds), [10, 10, 10, 10, 8, 7, 6]);
+  assert.deepEqual([2, 3, 4, 5, 6, 7, 8].map((n) => E.maxRounds(n)), [10, 10, 10, 10, 8, 7, 6]);
 });
 
 test('full random games keep every rule, for 2 to 8 players', () => {
@@ -176,4 +176,47 @@ test('play again shuffles seats into a new arrangement (3+ players)', () => {
   const keep = E.newGame(ids(4), ids(4)); keep.phase = 'over';
   assert.ok(E.playAgain(keep, undefined, { shuffle: false }));
   assert.deepEqual(keep.players, ids(4));
+});
+
+test('two decks: 104 distinct cards, 10 rounds for 2-8 players', () => {
+  const d = E.freshDeck(2);
+  assert.equal(d.length, 104);
+  assert.equal(new Set(d).size, 104, 'the two copies of each card are distinct');
+  assert.equal(E.rank('14S*'), 14); assert.equal(E.suit('14S*'), 'S'); assert.equal(E.rankLabel('12H*'), 'Q');
+  assert.deepEqual([2, 3, 4, 5, 6, 7, 8].map((n) => E.maxRounds(n, 2)), [10, 10, 10, 10, 10, 10, 10]);
+  const st = E.newGame(ids(8), ids(8), undefined, undefined, 2);
+  assert.equal(st.decks, 2);
+  assert.equal(st.total, 10);
+});
+
+test('two decks: the later of two identical highest cards wins', () => {
+  // led suit tie: A♠ then A♠* -> the second one wins
+  assert.equal(E.trickWinner([{ p: 0, c: '14S' }, { p: 1, c: '14S*' }, { p: 2, c: '13S' }], 'H'), 1);
+  assert.equal(E.trickWinner([{ p: 0, c: '14S*' }, { p: 1, c: '9S' }, { p: 2, c: '14S' }], 'H'), 2);
+  // trump tie: the later trump wins
+  assert.equal(E.trickWinner([{ p: 0, c: '14S' }, { p: 1, c: '2H' }, { p: 2, c: '2H*' }], 'H'), 2);
+  // a tie below the highest card doesn't matter
+  assert.equal(E.trickWinner([{ p: 0, c: '10S' }, { p: 1, c: '10S*' }, { p: 2, c: '12S' }], 'H'), 2);
+  // playing one copy leaves the other in your hand
+  const st = { n: 2, round: 2, total: 10, trump: 'H', phase: 'play', turn: 0, trick: [], dealer: 1, first: 0, undo: null, undoNo: null,
+    hands: [['14S', '14S*'], ['3S', '4S']], won: [0, 0], bids: [1, 1], scores: [0, 0], hist: [] };
+  assert.ok(E.play(st, 0, '14S*'));
+  assert.deepEqual(st.hands[0], ['14S']);
+});
+
+test('two-deck random games keep every rule, for 2 to 8 players', () => {
+  for (let n = 2; n <= 8; n++) {
+    for (let rep = 0; rep < 10; rep++) {
+      let st = E.newGame(ids(n), ids(n), undefined, undefined, 2);
+      for (let g = 0; st.phase !== 'over' && g < 100000; g++) {
+        if (st.phase === 'bid') { const f = E.forbiddenBid(st); let b = Math.floor(Math.random() * (st.round + 1)); if (b === f) b = (b + 1) % (st.round + 1); assert.ok(E.bid(st, st.turn, b)); }
+        else if (st.phase === 'play') { const l = E.legalCards(st, st.turn); assert.ok(E.play(st, st.turn, l[Math.floor(Math.random() * l.length)])); }
+        else assert.ok(E.nextRound(st));
+        st = JSON.parse(JSON.stringify(st));
+      }
+      assert.equal(st.hist.length, 10);
+      st.hist.forEach((r) => assert.equal(r.w.reduce((a, b) => a + b), r.r));
+      st.phase = 'over'; assert.ok(E.playAgain(st)); assert.equal(st.decks, 2, 'Play again keeps two decks');
+    }
+  }
 });

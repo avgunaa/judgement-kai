@@ -4,6 +4,8 @@
 //
 // Cards are strings: rank (2-14, where 11=J 12=Q 13=K 14=A) followed by a suit
 // letter, e.g. "14S" is the ace of spades and "10H" the ten of hearts.
+// With two decks, the second deck's cards end in "*" ("14S*"), so the two copies
+// of a card stay distinct. They look and rank exactly the same.
 
 export const SUITS = ['C', 'D', 'H', 'S']; // trump rotation order
 export const SYM = { C: '♣', D: '♦', H: '♥', S: '♠' };
@@ -11,8 +13,9 @@ export const SUIT_NAME = { C: 'Clubs', D: 'Diamonds', H: 'Hearts', S: 'Spades' }
 const FACE = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 const HAND_ORDER = { S: 0, H: 1, C: 2, D: 3 }; // alternate colours when sorting a hand
 
-export const rank = (c) => Number(String(c).slice(0, -1));
-export const suit = (c) => String(c).slice(-1);
+const base = (c) => String(c).replace('*', ''); // the card without its deck marker
+export const rank = (c) => Number(base(c).slice(0, -1));
+export const suit = (c) => base(c).slice(-1);
 export const rankLabel = (c) => FACE[rank(c)] || String(rank(c));
 export const isRed = (s) => s === 'D' || s === 'H';
 export const sortHand = (a, b) => HAND_ORDER[suit(a)] - HAND_ORDER[suit(b)] || rank(b) - rank(a);
@@ -20,8 +23,8 @@ export const sortHand = (a, b) => HAND_ORDER[suit(a)] - HAND_ORDER[suit(b)] || r
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 
-/** Number of rounds for n players: min(10, floor(52 / n)). */
-export const maxRounds = (n) => Math.min(10, Math.floor(52 / n));
+/** Number of rounds for n players: min(10, floor(cards / n)), with 52 cards per deck. */
+export const maxRounds = (n, decks = 1) => Math.min(10, Math.floor((52 * decks) / n));
 
 /** Round 1 is the blind round: you see everyone's card but your own. */
 export const isBlind = (st) => st.round === 1;
@@ -32,16 +35,16 @@ const cryptoRng = (n) => {
   return a[0] % n;
 };
 
-export function freshDeck() {
+export function freshDeck(decks = 1) {
   const d = [];
-  for (const s of SUITS) for (let r = 2; r <= 14; r++) d.push(r + s);
+  for (let k = 0; k < decks; k++) for (const s of SUITS) for (let r = 2; r <= 14; r++) d.push(r + s + (k ? '*' : ''));
   return d;
 }
 
 /** Deal round st.round: shuffle, deal R cards each, set trump, open bidding. */
 export function deal(st, rng = cryptoRng) {
   const { n, round: R } = st;
-  const d = freshDeck();
+  const d = freshDeck(st.decks || 1);
   for (let i = d.length - 1; i > 0; i--) {
     const j = rng(i + 1);
     [d[i], d[j]] = [d[j], d[i]];
@@ -61,15 +64,16 @@ export function deal(st, rng = cryptoRng) {
 }
 
 /**
- * New game for players (array of ids) with display names.
- * total defaults to maxRounds(n); the dealer is picked at random.
+ * New game for players (array of ids) with display names, played with 1 or 2 decks.
+ * total defaults to maxRounds(n, decks); the dealer is picked at random.
  */
-export function newGame(players, names, total, rng = cryptoRng) {
+export function newGame(players, names, total, rng = cryptoRng, decks = 1) {
   const n = players.length;
   if (n < MIN_PLAYERS || n > MAX_PLAYERS) throw new Error('Judgement needs 2 to 8 players');
+  decks = decks === 2 ? 2 : 1;
   const st = {
-    v: 2, n, players: players.slice(), names: names.slice(),
-    total: Math.max(1, Math.min(total || maxRounds(n), maxRounds(n))),
+    v: 2, n, decks, players: players.slice(), names: names.slice(),
+    total: Math.max(1, Math.min(total || maxRounds(n, decks), maxRounds(n, decks))),
     round: 1, dealer: rng(n), scores: Array(n).fill(0), hist: [], seq: 0,
   };
   deal(st, rng);
@@ -170,8 +174,12 @@ export function legalCards(st, p) {
   return follow.length ? follow : hand.slice();
 }
 
-/** Does card a beat card b, given b is the current best (led suit or trump)? */
-export const beats = (a, b, trump) => (suit(a) === suit(b) ? rank(a) > rank(b) : suit(a) === trump);
+/**
+ * Does card a, played after b, beat b (the best so far: led suit or trump)?
+ * An identical card (only possible with two decks) beats it: the later of two
+ * identical highest cards wins the hand.
+ */
+export const beats = (a, b, trump) => (suit(a) === suit(b) ? rank(a) >= rank(b) : suit(a) === trump);
 
 export function trickWinner(trick, trump) {
   let best = trick[0];
@@ -237,7 +245,7 @@ export function reseat(n, rng = cryptoRng) {
 export function playAgain(st, rng = cryptoRng, { shuffle = true } = {}) {
   if (st.phase !== 'over') return false;
   const order = shuffle ? reseat(st.n, rng) : st.players.map((_, i) => i);
-  const g = newGame(order.map((i) => st.players[i]), order.map((i) => st.names[i]), st.total, rng);
+  const g = newGame(order.map((i) => st.players[i]), order.map((i) => st.names[i]), st.total, rng, st.decks || 1);
   g.seq = st.seq;
   Object.assign(st, g);
   return true;

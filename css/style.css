@@ -209,3 +209,11 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
 .seatlist { list-style: none; padding: 0; margin: 8px 0 14px; }
 .seatlist li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--line); }
 .panel.confirm { border: 1.5px solid var(--gold); }
+
+/* 1 deck / 2 decks switch */
+.deckrow { gap: 10px; }
+.seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { font: 600 15px Figtree, sans-serif; min-height: 40px; padding: 0 14px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.seg button.on { background: var(--gold); color: #2a2105; }
+.seg button:disabled { cursor: default; }
+.deck-tag { font-family: Figtree, sans-serif; font-size: 13px; vertical-align: 6px; }

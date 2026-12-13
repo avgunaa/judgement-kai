@@ -106,7 +106,7 @@ export function leaveLobby(code) {
 
 // ---- Host controls ----
 // A lobby document: the seats and names only. Writing it with set() clears any game in progress.
-const lobbyDoc = (d, players, names) => ({ phase: 'lobby', host: d.host, players, names, created: d.created || Date.now(), updated: Date.now() });
+const lobbyDoc = (d, players, names) => ({ phase: 'lobby', host: d.host, players, names, decks: d.decks === 2 ? 2 : 1, created: d.created || Date.now(), updated: Date.now() });
 
 /** Host: end the game in progress (or reopen the table after one) and go back to the lobby with the same people. */
 export function backToLobby(code) {
@@ -130,13 +130,23 @@ export function removePlayer(code, who) {
   });
 }
 
+/** Host: play the next game with 1 or 2 decks (lobby only). */
+export function setDecks(code, decks) {
+  return fs.runTransaction(db, async (tx) => {
+    const d = (await tx.get(ref(code))).data();
+    if (!d || d.host !== uid) throw fail('illegal', 'Only the host can change the decks.');
+    if (d.phase !== 'lobby') throw fail('illegal', 'Change the decks in the lobby, before dealing.');
+    tx.update(ref(code), { decks: decks === 2 ? 2 : 1, updated: Date.now() });
+  });
+}
+
 export function startGame(code, rounds) {
   return fs.runTransaction(db, async (tx) => {
     const s = await tx.get(ref(code));
     const d = s.data();
     if (!d || d.phase !== 'lobby' || d.host !== uid) throw fail('illegal', 'Only the host can deal.');
     if (d.players.length < E.MIN_PLAYERS) throw fail('illegal', 'You need at least 2 players.');
-    const st = E.newGame(d.players, d.names, rounds);
+    const st = E.newGame(d.players, d.names, rounds, undefined, d.decks === 2 ? 2 : 1);
     Object.assign(st, { host: d.host, created: d.created, updated: Date.now() });
     tx.set(ref(code), toDb(st));
   });

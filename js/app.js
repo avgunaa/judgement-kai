@@ -18,7 +18,7 @@ const M = {
   net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
   uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
   code: null, st: null, snap: null, optimistic: null, unsub: null, unsubR: null, pre: null, inviteInfo: null, watching: false, rounds: 0,
-  lnames: ['', ''], lrounds: 0, reveal: -1,
+  lnames: ['', ''], lrounds: 0, ldecks: 1, reveal: -1,
 };
 
 /* ---------- small renderers ---------- */
@@ -36,7 +36,7 @@ const RULES = `<details class="panel"><summary>How to play</summary><ul>
 <li>Round R deals R cards each. Trump goes Clubs, Diamonds, Hearts, Spades and repeats. The dealer moves one seat each round. There are min(10, 52 ÷ players) rounds.</li>
 <li><b>Round 1 is blind.</b> You can see everyone’s card except your own, and bid on that. When bidding ends, everyone’s card is turned over. Because it’s down to luck, the bids in round 1 are allowed to add up to 1.</li>
 <li><b>Bid:</b> starting left of the dealer, everyone bids 0 to R hands. From round 2 on, the dealer bids last and can’t make the bids add up to R. You can change your bid until the next player bids (the dealer can’t).</li>
-<li><b>Play:</b> the first bidder leads. Follow the led suit if you can; otherwise play anything. Highest trump wins, else the highest card of the led suit (ace high). The winner leads the next hand.</li>
+<li><b>Play:</b> the first bidder leads. Follow the led suit if you can; otherwise play anything. Highest trump wins, else the highest card of the led suit (ace high). The winner leads the next hand. <b>With 2 decks</b>, if two identical cards tie for the highest, the one played second wins.</li>
 <li><b>Undo:</b> right after playing, you can ask to take your card back. Play pauses until everyone else agrees; one “No” keeps it on the table. It’s too late once the next card is played, so whoever completes a hand can’t undo.</li>
 <li><b>Score:</b> hit your bid exactly for 10 × bid (a bid of 0 made is 5). Miss by X and lose 10 × X. Highest total at the end wins. <b>Play again</b> shuffles everyone into new seats.</li></ul></details>`;
 
@@ -60,13 +60,14 @@ function homeH() {
       <button class="btn ghost" data-act="join" ${M.busy ? 'disabled' : ''}>Join</button>
       <button class="btn ghost" data-act="watch" ${M.busy ? 'disabled' : ''}>Watch</button></div>`;
   }
-  const maxL = E.maxRounds(M.lnames.length);
+  const maxL = E.maxRounds(M.lnames.length, M.ldecks);
   return `<div class="hero"><div><h1>Judgement</h1><p class="mute" style="margin:10px 0 0">Bid how many hands you’ll win, then win exactly that many. Two to eight players.</p></div><div class="fan">${fan}</div></div>
   ${errH()}
   <section class="panel"><h2>Play online with friends</h2>${online}</section>
   <section class="panel"><h2>Pass one device around</h2><p class="small mute">Each player’s cards stay hidden until they tap to see them.</p>
     ${M.lnames.map((v, i) => `<div class="row" style="margin-top:8px"><input class="lname" data-i="${i}" value="${esc(v)}" placeholder="Player ${i + 1}" maxlength="16" style="flex:1" aria-label="Player ${i + 1} name">
       <button class="btn ghost" data-act="ldel" data-i="${i}" ${M.lnames.length <= 2 ? 'disabled' : ''} aria-label="Remove player ${i + 1}">✕</button></div>`).join('')}
+    <div style="margin-top:12px">${deckSwitch(M.ldecks, 'ldecks')}</div>
     <div class="row" style="margin-top:12px"><label for="lrounds">Rounds</label><input id="lrounds" type="number" min="1" max="${maxL}" value="${Math.min(M.lrounds || maxL, maxL)}" style="width:90px"><span class="small mute">up to ${maxL}</span></div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" data-act="ladd" ${M.lnames.length >= E.MAX_PLAYERS ? 'disabled' : ''}>Add player</button><button class="btn" data-act="lstart">Deal</button></div>
   </section>${RULES}`;
@@ -94,9 +95,16 @@ function inviteH() {
   <p class="small"><button class="btn ghost slim" data-act="home">Go to the home page instead</button></p>${RULES}`;
 }
 
+// The 1 deck / 2 decks switch (lobby and one-device setup).
+const deckSwitch = (decks, act, disabled = false) => `<div class="row deckrow"><span>Cards</span>
+  <div class="seg" role="group" aria-label="Number of decks">
+    <button type="button" data-act="${act}" data-v="1" class="${decks === 2 ? '' : 'on'}" aria-pressed="${decks !== 2}" ${disabled ? 'disabled' : ''}>1 deck</button>
+    <button type="button" data-act="${act}" data-v="2" class="${decks === 2 ? 'on' : ''}" aria-pressed="${decks === 2}" ${disabled ? 'disabled' : ''}>2 decks</button></div>
+  <span class="small mute">${decks === 2 ? '104 cards · if two identical cards tie for highest, the one played second wins' : '52 cards'}</span></div>`;
+
 /* ---------- online lobby ---------- */
 function lobbyH(st) {
-  const host = st.host === M.uid, n = st.players.length, maxR = E.maxRounds(Math.max(n, 2));
+  const host = st.host === M.uid, n = st.players.length, decks = st.decks === 2 ? 2 : 1, maxR = E.maxRounds(Math.max(n, 2), decks);
   return `<div class="bar"><h2>Table ${esc(M.code)}</h2><button class="btn ghost slim" data-act="leave">Leave</button></div>
   ${errH()}
   <section class="panel"><p style="margin-top:0">Friends join with code <b style="font-size:24px;letter-spacing:.12em">${esc(M.code)}</b> or this link:</p>
@@ -107,7 +115,8 @@ function lobbyH(st) {
       <button class="btn" data-act="sit" ${M.busy ? 'disabled' : ''}>Sit down and play</button></div>` : '<p class="small mute" style="margin:0">The table is full.</p>'}</section>` : ''}
   <section class="panel"><h2>${n} at the table</h2><ul class="seatlist">${st.players.map((id, i) => `<li><span>${esc(st.names[i] || 'Player ' + (i + 1))}${id === M.uid ? ' (you)' : ''}${id === st.host ? ' <span class="tag">HOST</span>' : ''}</span>
       ${host && id !== st.host ? `<button class="btn ghost slim" data-act="kick" data-uid="${esc(id)}" ${M.busy ? 'disabled' : ''} aria-label="Remove ${esc(st.names[i] || 'player')}">Remove</button>` : ''}</li>`).join('')}</ul>
-    ${host ? `<div class="row"><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="${maxR}" value="${Math.min(M.rounds || maxR, maxR)}" style="width:90px"><span class="small mute">up to ${maxR} with ${Math.max(n, 2)} players</span></div>
+    ${host ? deckSwitch(decks, 'decks', M.busy) : `<p class="small mute">Playing with ${decks === 2 ? '<b>2 decks</b> (104 cards)' : '1 deck'}.</p>`}
+    ${host ? `<div class="row" style="margin-top:12px"><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="${maxR}" value="${Math.min(M.rounds || maxR, maxR)}" style="width:90px"><span class="small mute">up to ${maxR} with ${Math.max(n, 2)} players</span></div>
       <div class="row" style="margin-top:12px"><button class="btn" data-act="start" ${n < 2 || M.busy ? 'disabled' : ''}>Deal the first round</button>
       <span class="small mute">${n < 2 ? 'Waiting for at least one more player' : 'Seats go in joining order; the first dealer is picked at random'}</span></div>`
     : '<p class="mute">Waiting for the host to deal…</p>'}</section>${RULES}`;
@@ -138,7 +147,7 @@ function tableH(st, me, anchor, pass) {
     return `left:${(50 + rx * Math.cos(a)).toFixed(2)}%;top:${(50 + ry * Math.sin(a)).toFixed(2)}%`;
   };
 
-  let h = `<div class="bar"><h2>Round ${R} <span class="mute" style="font-size:20px">of ${st.total}</span></h2>
+  let h = `<div class="bar"><h2>Round ${R} <span class="mute" style="font-size:20px">of ${st.total}</span>${st.decks === 2 ? ' <span class="tag deck-tag">2 decks</span>' : ''}</h2>
     ${st.phase !== 'bid' ? balanceH(st.bids, R) : ''}
     <span class="row">${M.view === 'online' ? `<span class="small mute">Table ${esc(M.code)}</span>` : ''}${isHostHere(st) && live || isHostHere(st) && st.phase === 'done' ? '<button class="btn ghost slim" data-act="end-ask">End game</button>' : ''}<button class="btn ghost slim" data-act="leave">Leave</button></span></div>${errH()}
     ${M.confirmEnd && isHostHere(st) && st.phase !== 'over' ? `<section class="panel confirm"><p style="margin-top:0"><b>End this game for everyone?</b> Scores so far will be lost. Everyone goes back to the lobby, where people can join or leave and you can deal a new game.</p>
@@ -505,7 +514,9 @@ $app.addEventListener('click', (e) => {
     case 'end-yes': M.confirmEnd = false; guard(() => M.net.backToLobby(M.code)); break;
     case 'to-lobby': guard(() => M.net.backToLobby(M.code)); break;
     case 'copy': navigator.clipboard?.writeText(inviteLink()).then(() => { M.note = 'Link copied.'; render(); }, () => {}); break;
-    case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length))); break;
+    case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length, M.st.decks === 2 ? 2 : 1))); break;
+    case 'decks': { const v = Number(b.dataset.v); if (M.st && (M.st.decks || 1) !== v) guard(() => M.net.setDecks(M.code, v)); break; }
+    case 'ldecks': M.ldecks = Number(b.dataset.v) === 2 ? 2 : 1; render(); break;
     case 'leave': leave(); break;
     case 'home':
       try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
@@ -516,7 +527,7 @@ $app.addEventListener('click', (e) => {
     case 'ldel': M.lnames.splice(Number(b.dataset.i), 1); render(); break;
     case 'lstart': {
       const names = M.lnames.map((v, i) => v.trim() || 'Player ' + (i + 1));
-      M.st = E.newGame(names.map((_, i) => 'local' + i), names, M.lrounds || E.maxRounds(names.length));
+      M.st = E.newGame(names.map((_, i) => 'local' + i), names, M.lrounds || E.maxRounds(names.length, M.ldecks), undefined, M.ldecks);
       Object.assign(M, { view: 'local', reveal: -1, err: '', note: '' });
       seenKey = 'start';
       music.start();
