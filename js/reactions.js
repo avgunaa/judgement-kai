@@ -4,7 +4,11 @@
 // GIFs come from gifs/gifs.json (see the README): only files listed there can
 // be shown, so nobody can make the table display an image from elsewhere.
 
-export const EMOJIS = ['😂', '🤣', '🔥', '😎', '😱', '😭', '🤯', '💀', '👏', '🙏', '🤡', '😡'];
+export const EMOJIS = [
+  '😂', '🤣', '🔥', '😎', '😱', '😭', '🤯', '💀', '👏', '🙏', '🤡', '😡',
+  '🤦', '🧨', '👋', // facepalm, matchstick (closest emoji: firecracker), wave
+  '🙄', '😤', '🥲', '🫡', '🤫', '👀', '🤝', '🎉', '😈',
+];
 // Your group's own word reactions. Edit this list to add more (keep each under 20 characters).
 // They travel exactly like emojis, so changing the list needs no Firebase changes.
 export const WORDS = ['Sekar', 'Blitz', 'Cut', 'Douglas'];
