@@ -204,3 +204,8 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
   background: var(--card); color: var(--black); box-shadow: 0 8px 20px rgba(0, 0, 0, .45); }
 .bubble:not(.toast) .r-text::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: var(--card); }
 .bubble.toast .r-text { font-size: 14px; padding: 4px 10px; box-shadow: none; }
+
+/* Host controls */
+.seatlist { list-style: none; padding: 0; margin: 8px 0 14px; }
+.seatlist li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.panel.confirm { border: 1.5px solid var(--gold); }

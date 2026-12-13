@@ -90,6 +90,8 @@ When you sit down at a table, a YouTube Music playlist starts playing in a small
 
 **Watching:** anyone with the link can choose **Just watch** instead of **Join as a player**, and the home page has a **Watch** button next to Join. Watchers see the table live, but not anyone's cards, so they can't tip off a player. They can send reactions, which show at the bottom of the screen with their name. A watcher can still sit down while the table is in the lobby, if there's a free seat. Once a game has started, new arrivals can only watch.
 
+**Host controls:** the person who starts a table is its host. In the lobby, the host can **Remove** anyone. During a game, **End game** (after a confirmation) sends everyone back to the lobby. After a game, **Back to lobby** reopens the table instead of Play again. In the lobby, new people can join, anyone can leave, and the host deals the next game. Only the host can do these things, and the Firebase rules enforce it. Someone who's removed becomes a watcher, and they can sit down again from the lobby if the host lets them stay.
+
 If someone reloads the page, they get their seat back, as long as they use the same browser on the same device. Anyone who joins after the game has started can watch but not play.
 
 ## How it works

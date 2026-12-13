@@ -104,6 +104,32 @@ export function leaveLobby(code) {
   });
 }
 
+// ---- Host controls ----
+// A lobby document: the seats and names only. Writing it with set() clears any game in progress.
+const lobbyDoc = (d, players, names) => ({ phase: 'lobby', host: d.host, players, names, created: d.created || Date.now(), updated: Date.now() });
+
+/** Host: end the game in progress (or reopen the table after one) and go back to the lobby with the same people. */
+export function backToLobby(code) {
+  return fs.runTransaction(db, async (tx) => {
+    const d = (await tx.get(ref(code))).data();
+    if (!d || d.host !== uid) throw fail('illegal', 'Only the host can do that.');
+    if (d.phase === 'lobby') return;
+    tx.set(ref(code), lobbyDoc(d, d.players, d.names));
+  });
+}
+
+/** Host: remove a player, before a game (in the lobby) or after one (which reopens the lobby). */
+export function removePlayer(code, who) {
+  return fs.runTransaction(db, async (tx) => {
+    const d = (await tx.get(ref(code))).data();
+    if (!d || d.host !== uid) throw fail('illegal', 'Only the host can remove people.');
+    if (d.phase !== 'lobby' && d.phase !== 'over') throw fail('illegal', 'End the game first to remove someone.');
+    if (who === d.host || !d.players.includes(who)) return;
+    const keep = d.players.map((p, i) => (p === who ? -1 : i)).filter((i) => i >= 0);
+    tx.set(ref(code), lobbyDoc(d, keep.map((i) => d.players[i]), keep.map((i) => d.names[i])));
+  });
+}
+
 export function startGame(code, rounds) {
   return fs.runTransaction(db, async (tx) => {
     const s = await tx.get(ref(code));

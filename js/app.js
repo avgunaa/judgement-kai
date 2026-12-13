@@ -105,7 +105,8 @@ function lobbyH(st) {
     ${n < E.MAX_PLAYERS ? `<p class="small mute" style="margin-top:0">Want to play instead? Sit down before the host deals.</p>
     <div class="row"><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" aria-label="Your name" style="flex:1;max-width:240px">
       <button class="btn" data-act="sit" ${M.busy ? 'disabled' : ''}>Sit down and play</button></div>` : '<p class="small mute" style="margin:0">The table is full.</p>'}</section>` : ''}
-  <section class="panel"><h2>${n} at the table</h2><ul>${st.players.map((id, i) => `<li>${esc(st.names[i] || 'Player ' + (i + 1))}${id === M.uid ? ' (you)' : ''}${id === st.host ? ' <span class="tag">HOST</span>' : ''}</li>`).join('')}</ul>
+  <section class="panel"><h2>${n} at the table</h2><ul class="seatlist">${st.players.map((id, i) => `<li><span>${esc(st.names[i] || 'Player ' + (i + 1))}${id === M.uid ? ' (you)' : ''}${id === st.host ? ' <span class="tag">HOST</span>' : ''}</span>
+      ${host && id !== st.host ? `<button class="btn ghost slim" data-act="kick" data-uid="${esc(id)}" ${M.busy ? 'disabled' : ''} aria-label="Remove ${esc(st.names[i] || 'player')}">Remove</button>` : ''}</li>`).join('')}</ul>
     ${host ? `<div class="row"><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="${maxR}" value="${Math.min(M.rounds || maxR, maxR)}" style="width:90px"><span class="small mute">up to ${maxR} with ${Math.max(n, 2)} players</span></div>
       <div class="row" style="margin-top:12px"><button class="btn" data-act="start" ${n < 2 || M.busy ? 'disabled' : ''}>Deal the first round</button>
       <span class="small mute">${n < 2 ? 'Waiting for at least one more player' : 'Seats go in joining order; the first dealer is picked at random'}</span></div>`
@@ -120,6 +121,7 @@ function balanceH(bids, R) {
   return `<span class="balance ${cls}" title="Bids total ${total} for ${R} hand${R === 1 ? '' : 's'}">${txt} <span class="bal-sub">· bids ${total} of ${R}</span></span>`;
 }
 
+const isHostHere = (st) => M.view === 'online' && !!st && st.host === M.uid;
 const cardName = (c) => esc(E.rankLabel(c)) + E.SYM[E.suit(c)];
 
 // me: whose cards this screen may show (-1 for nobody). anchor: who sits at the bottom.
@@ -138,7 +140,9 @@ function tableH(st, me, anchor, pass) {
 
   let h = `<div class="bar"><h2>Round ${R} <span class="mute" style="font-size:20px">of ${st.total}</span></h2>
     ${st.phase !== 'bid' ? balanceH(st.bids, R) : ''}
-    <span class="row">${M.view === 'online' ? `<span class="small mute">Table ${esc(M.code)}</span>` : ''}<button class="btn ghost slim" data-act="leave">Leave</button></span></div>${errH()}`;
+    <span class="row">${M.view === 'online' ? `<span class="small mute">Table ${esc(M.code)}</span>` : ''}${isHostHere(st) && live || isHostHere(st) && st.phase === 'done' ? '<button class="btn ghost slim" data-act="end-ask">End game</button>' : ''}<button class="btn ghost slim" data-act="leave">Leave</button></span></div>${errH()}
+    ${M.confirmEnd && isHostHere(st) && st.phase !== 'over' ? `<section class="panel confirm"><p style="margin-top:0"><b>End this game for everyone?</b> Scores so far will be lost. Everyone goes back to the lobby, where people can join or leave and you can deal a new game.</p>
+      <div class="row"><button class="btn" data-act="end-yes" ${M.busy ? 'disabled' : ''}>End game</button><button class="btn ghost" data-act="end-no">Keep playing</button></div></section>` : ''}`;
 
   // Seats around the table
   const seats = st.scores.map((score, i) => {
@@ -219,7 +223,9 @@ function tableH(st, me, anchor, pass) {
     } else {
       const w = E.leaders(st).map(nm);
       status = `👑 ${esc(w.join(' and '))} ${w.length > 1 ? 'tie' : 'wins'} with ${Math.max(...st.scores)} points`;
-      ctl += `<div class="bids"><button class="btn" data-act="again" ${!canAct || M.busy ? 'disabled' : ''}>Play again</button></div></section>`;
+      ctl += `<div class="bids"><button class="btn" data-act="again" ${!canAct || M.busy ? 'disabled' : ''}>Play again</button>
+        ${isHostHere(st) ? `<button class="btn ghost" data-act="to-lobby" ${M.busy ? 'disabled' : ''}>Back to lobby</button>` : ''}</div>
+        ${isHostHere(st) ? '<p class="small mute" style="text-align:center">Back to lobby lets new people join, and lets you remove anyone, before the next game.</p>' : ''}</section>`;
     }
   }
   // Change your bid until the next player bids (on one device: the previous bidder's, from any screen).
@@ -330,8 +336,17 @@ function enterOnline(code, seat) {
     // Keep showing your own just-made move until the server's copy catches up with it.
     if (st && M.optimistic && (st.seq || 0) < M.optimistic.seq) return;
     M.optimistic = null;
+    const prev = M.st;
     M.st = st;
     if (!st) M.err = 'This table has closed.';
+    else if (prev && prev.phase) {
+      const was = (prev.players || []).includes(M.uid), is = (st.players || []).includes(M.uid);
+      if (was && !is) M.note = 'The host removed you from the table. You can still watch.';
+      else if (st.phase === 'lobby' && prev.phase !== 'lobby' && st.host !== M.uid) {
+        M.note = prev.phase === 'over' ? 'The host reopened the table: people can join or leave before the next game.' : 'The host ended the game. You’re back in the lobby.';
+      } else if (st.phase !== 'lobby' && prev.phase === 'lobby') M.note = '';
+      if (st.phase !== prev.phase) M.confirmEnd = false;
+    }
     render();
   },
     (e) => { M.err = errText(e); render(); });
@@ -479,6 +494,11 @@ $app.addEventListener('click', (e) => {
       break;
     }
     case 'sit': if (!needName()) guard(async () => { const r = await M.net.joinTable(M.code, M.name); if (r !== 'seated') M.note = 'The game started before you sat down, so you’re watching.'; }); break;
+    case 'kick': { const who = b.dataset.uid; guard(() => M.net.removePlayer(M.code, who)); break; }
+    case 'end-ask': M.confirmEnd = true; render(); break;
+    case 'end-no': M.confirmEnd = false; render(); break;
+    case 'end-yes': M.confirmEnd = false; guard(() => M.net.backToLobby(M.code)); break;
+    case 'to-lobby': guard(() => M.net.backToLobby(M.code)); break;
     case 'copy': navigator.clipboard?.writeText(inviteLink()).then(() => { M.note = 'Link copied.'; render(); }, () => {}); break;
     case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length))); break;
     case 'leave': leave(); break;

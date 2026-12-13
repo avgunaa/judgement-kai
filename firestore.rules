@@ -20,6 +20,11 @@ service cloud.firestore {
         && after().host == request.auth.uid
         && after().players == [request.auth.uid];
 
+      function isHost() { return request.auth.uid == before().host; }
+      function samePlayers() { return after().players == before().players; }
+      // Fewer seats than before, and nobody new.
+      function onlyRemoved() { return after().players.size() < before().players.size() && before().players.hasAll(after().players); }
+
       allow update: if signedIn()
         && after().host == before().host
         && after().players.size() <= 8
@@ -31,12 +36,23 @@ service cloud.firestore {
             && after().players.hasAll(before().players)
             && request.auth.uid in after().players)
           ||
-          // Players run the game. Seats are fixed once it starts, and only the host deals the first round.
+          // Seated players run the game.
           (isPlayer()
-            && (before().phase == 'lobby' || after().players == before().players
-                // Play again: the same people, shuffled into new seats.
-                || (before().phase == 'over' && after().players.size() == before().players.size() && after().players.hasAll(before().players)))
-            && (before().phase != 'lobby' || after().phase == 'lobby' || request.auth.uid == before().host))
+            // Who may change the seats:
+            && (samePlayers()
+                // anyone may leave a lobby (remove only themselves)
+                || (before().phase == 'lobby' && after().phase == 'lobby' && onlyRemoved()
+                    && after().players.size() == before().players.size() - 1 && !(request.auth.uid in after().players))
+                // the host may remove people from the lobby, or after a game (which reopens the lobby)
+                || (isHost() && (before().phase == 'lobby' || before().phase == 'over') && after().phase == 'lobby'
+                    && onlyRemoved() && request.auth.uid in after().players)
+                // Play again: the same people, shuffled into new seats
+                || (before().phase == 'over' && after().phase != 'lobby'
+                    && after().players.size() == before().players.size() && after().players.hasAll(before().players)))
+            // Only the host deals a new game from the lobby,
+            && (before().phase != 'lobby' || after().phase == 'lobby' || isHost())
+            // and only the host sends a table back to the lobby (ending a game, or reopening it after one).
+            && (after().phase != 'lobby' || before().phase == 'lobby' || isHost()))
         );
 
       allow delete: if signedIn() && before().host == request.auth.uid;
