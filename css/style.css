@@ -78,7 +78,10 @@ button.card.queue.pre::after { content: 'Next'; position: absolute; left: 50%; b
 .seat { position: absolute; transform: translate(-50%, -50%); width: 132px; background: rgba(8, 24, 17, .88); border: 2px solid var(--line);
   border-radius: 12px; padding: 6px 9px; text-align: center; z-index: 3; }
 .seat.on { border-color: var(--gold); box-shadow: 0 0 18px rgba(242, 193, 78, .45); }
-.seat .nm { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Only the name shortens with "…"; the crown and the dealer's D always stay visible. */
+.seat .nm { font-weight: 600; font-size: 14px; display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+.seat .nm-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.seat .nm .tag, .seat .nm .crown { flex: none; }
 .seat .meta { font-size: 12px; color: var(--mute); white-space: nowrap; }
 .seat .sc { font: 800 18px/1.2 Figtree, sans-serif; }
 /* Face-down cards on a seat: all of them, squeezed closer together when there are many. */

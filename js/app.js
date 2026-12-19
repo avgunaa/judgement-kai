@@ -166,7 +166,7 @@ function tableH(st, me, anchor, pass) {
     }
     const meta = st.bids[i] >= 0 ? `Bid ${st.bids[i]} · Won ${st.won[i]}` : st.phase === 'bid' ? (st.turn === i ? 'Bidding…' : 'No bid yet') : '';
     return `<div class="seat ${live && st.turn === i ? 'on' : ''}" data-p="${i}" style="${pos(i, narrow ? 38 : 46, 45)}">
-      <div class="nm">${crown(i)}${esc(nm(i))}${esc(you(i))}${st.dealer === i ? '<span class="tag" title="Dealer">D</span>' : ''}</div>
+      <div class="nm">${crown(i)}<span class="nm-text" title="${esc(nm(i) + you(i))}">${esc(nm(i))}${esc(you(i))}</span>${st.dealer === i ? '<span class="tag" title="Dealer">D</span>' : ''}</div>
       <div class="meta">${meta}</div><div class="sc">${score}</div>${hold ? `<div class="hold" style="--n:${cnt}">${hold}</div>` : ''}</div>`;
   }).join('');
 
