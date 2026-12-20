@@ -25,6 +25,7 @@ const FILE_OK = /^[\w.-]+\.(gif|webp|png|jpe?g)$/i;
 let gifs = []; // [{file, label}]
 let send = null; // (kind, value) => void, set by init()
 let ui, picker, layer;
+const GIF_EMPTY = '<p class="react-empty">No GIFs yet. Upload one to the <code>gifs</code> folder on GitHub and list it in <code>gifs/gifs.json</code> (see <code>gifs/README.md</code>).</p>';
 let tab = 'emoji'; // 'emoji' | 'text' | 'gif' (GIFs only if the pack has any)
 let draft = ''; // the message being typed, kept if the picker closes
 let lastSent = 0;
@@ -100,10 +101,9 @@ function toggle(force) {
 }
 
 function paint() {
-  if (tab === 'gif' && !gifs.length) tab = 'emoji';
   const tabs = `<div class="react-tabs"><button type="button" data-tab="emoji" class="${tab === 'emoji' ? 'on' : ''}">Reactions</button>
     <button type="button" data-tab="text" class="${tab === 'text' ? 'on' : ''}">Message</button>
-    ${gifs.length ? `<button type="button" data-tab="gif" class="${tab === 'gif' ? 'on' : ''}">GIFs</button>` : ''}</div>`;
+    <button type="button" data-tab="gif" class="${tab === 'gif' ? 'on' : ''}">GIFs</button></div>`;
   let body;
   if (tab === 'text') {
     body = `<div class="react-msg"><input class="react-text" type="text" value="${esc(draft)}" placeholder="Say something…" aria-label="Message, up to ${MAX_TEXT} characters" autocomplete="off" enterkeyhint="send">
@@ -113,11 +113,19 @@ function paint() {
     body = `<div class="react-words">${WORDS.map((w) => `<button type="button" class="react-word" data-kind="emoji" data-v="${esc(w)}" aria-label="Send ${esc(w)}">${esc(w)}</button>`).join('')}</div>`
       + `<div class="react-grid">${EMOJIS.map((e) => `<button type="button" class="react-emoji" data-kind="emoji" data-v="${e}" aria-label="Send ${e}">${e}</button>`).join('')}</div>`;
   } else if (!gifs.length) {
-    body = '<p class="react-empty">No GIFs yet. Add your own to the <code>gifs</code> folder (see the README).</p>';
+    body = GIF_EMPTY;
   } else {
     body = `<div class="react-grid gifs">${gifs.map((g) => `<button type="button" class="react-gif" data-kind="gif" data-v="${esc(g.file)}" title="${esc(g.label)}" aria-label="Send GIF: ${esc(g.label)}"><img src="gifs/${esc(g.file)}" alt="" loading="lazy"></button>`).join('')}</div>`;
   }
   picker.innerHTML = tabs + body;
+  // A GIF listed in gifs.json whose file hasn't been uploaded yet: hide it rather than show a broken picture.
+  for (const img of picker.querySelectorAll('.react-gif img')) {
+    img.addEventListener('error', () => {
+      img.closest('.react-gif')?.remove();
+      const grid = picker.querySelector('.react-grid.gifs');
+      if (grid && !grid.children.length) grid.outerHTML = GIF_EMPTY;
+    });
+  }
   if (tab === 'text') { const t = picker.querySelector('.react-text'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
 }
 

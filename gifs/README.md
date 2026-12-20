@@ -3,6 +3,10 @@
 Players can send any GIF listed in `gifs.json` from the 😀 button's **GIFs** tab.
 Only GIFs listed in `gifs.json` can appear at the table.
 
+## Waiting for its file
+
+`gifs.json` already lists **`saala-nee-yaaru-da.gif`** ("Saala, nee yaaru da", from *Ayan*). Upload a GIF with exactly that file name to this folder, and it appears in the picker. Until the file is there, the picker hides it.
+
 ## Adding a GIF
 
 1. Put the file in this `gifs` folder. On GitHub, open the folder, click **Add file → Upload files**, and drop it in.
