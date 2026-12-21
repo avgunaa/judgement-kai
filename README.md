@@ -99,6 +99,8 @@ When you sit down at a table, a YouTube Music playlist starts playing in a small
 
 The table keeps its type through Play again and Back to lobby. To change what each type plays, edit `SOURCES` at the top of `js/music.js`.
 
+**Sharing results:** when a game ends, everyone (watchers too) gets **Copy scorecard**, which copies a short text scorecard to paste into a group chat. Phones also get **Share results**, which opens the phone's share menu (WhatsApp, Messages, …). The scorecard lists each player's place, points and how many bids they hit, plus a link to the game.
+
 If someone reloads the page, they get their seat back, as long as they use the same browser on the same device. Anyone who joins after the game has started can watch but not play.
 
 ## How it works

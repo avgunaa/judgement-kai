@@ -18,7 +18,7 @@ const M = {
   net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
   uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
   code: null, st: null, snap: null, optimistic: null, unsub: null, unsubR: null, pre: null, inviteInfo: null, watching: false, rounds: 0,
-  lnames: ['', ''], lrounds: 0, ldecks: 1, lmode: 'private', newMode: 'private', reveal: -1,
+  shareText: '', lnames: ['', ''], lrounds: 0, ldecks: 1, lmode: 'private', newMode: 'private', reveal: -1,
 };
 
 /* ---------- small renderers ---------- */
@@ -142,6 +142,38 @@ function balanceH(bids, R) {
   return `<span class="balance ${cls}" title="Bids total ${total} for ${R} hand${R === 1 ? '' : 's'}">${txt} <span class="bal-sub">· bids ${total} of ${R}</span></span>`;
 }
 
+// ---- Sharing the final scorecard ----
+const canShare = () => typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches; // phones and tablets
+function scorecard(st) {
+  const rounds = st.hist.length;
+  const made = st.scores.map((_, i) => st.hist.filter((r) => r.b[i] === r.w[i]).length);
+  const order = st.scores.map((s, i) => i).sort((a, b) => st.scores[b] - st.scores[a] || made[b] - made[a]);
+  const lines = [`🃏 Judgement results${M.view === 'online' && M.code ? ` · Table ${M.code}` : ''}`,
+    `${rounds} round${rounds === 1 ? '' : 's'} · ${st.decks === 2 ? '2 decks' : '1 deck'} · ${st.n} players`, ''];
+  let rank = 0;
+  order.forEach((i, k) => {
+    if (k === 0 || st.scores[i] !== st.scores[order[k - 1]]) rank = k + 1; // ties share a place
+    const badge = rank === 1 ? '👑' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}.`;
+    const name = (st.names[i] || `Player ${i + 1}`).replace(/\s+/g, ' ');
+    lines.push(`${badge} ${name}: ${st.scores[i]} pts (hit ${made[i]} of ${rounds}${k === 0 ? ' bids' : ''})`);
+  });
+  lines.push('', `Play: ${location.origin}${location.pathname.replace(/index\.html$/, '')}`);
+  return lines.join('\n');
+}
+async function shareScore(useShareSheet) {
+  const text = scorecard(M.st);
+  if (useShareSheet && canShare()) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    M.shareText = ''; M.note = 'Scorecard copied. Paste it into your group chat.';
+  } catch {
+    M.shareText = text; // show it so it can be copied by hand
+  }
+  render();
+}
+
 const isHostHere = (st) => M.view === 'online' && !!st && st.host === M.uid;
 const cardName = (c) => esc(E.rankLabel(c)) + E.SYM[E.suit(c)];
 
@@ -246,6 +278,11 @@ function tableH(st, me, anchor, pass) {
       status = `👑 ${esc(w.join(' and '))} ${w.length > 1 ? 'tie' : 'wins'} with ${Math.max(...st.scores)} points`;
       // The game never restarts on its own: online, the host decides (Play again or Back to lobby).
       const hostIdx = M.view === 'online' ? (st.players || []).indexOf(st.host) : -1;
+      // Share the final scorecard to a group chat (everyone at the table, watchers too).
+      ctl += `<div class="bids share-row">${canShare() ? `<button class="btn ghost" data-act="share">Share results</button>` : ''}
+        <button class="btn ghost" data-act="copy-score">Copy scorecard</button></div>
+        ${M.shareText ? `<textarea class="share-text" readonly rows="${M.shareText.split('\n').length}" aria-label="Scorecard">${esc(M.shareText)}</textarea>
+          <p class="small mute" style="text-align:center">Couldn’t copy automatically: select the text above and copy it.</p>` : ''}`;
       ctl += M.view === 'local' || isHostHere(st)
         ? `<div class="bids"><button class="btn" data-act="again" ${M.busy ? 'disabled' : ''}>Play again</button>
         ${isHostHere(st) ? `<button class="btn ghost" data-act="to-lobby" ${M.busy ? 'disabled' : ''}>Back to lobby</button>` : ''}</div>`
@@ -531,6 +568,8 @@ $app.addEventListener('click', (e) => {
     case 'end-no': M.confirmEnd = false; render(); break;
     case 'end-yes': M.confirmEnd = false; guard(() => M.net.backToLobby(M.code)); break;
     case 'to-lobby': guard(() => M.net.backToLobby(M.code)); break;
+    case 'share': shareScore(true); break;
+    case 'copy-score': shareScore(false); break;
     case 'copy': navigator.clipboard?.writeText(inviteLink()).then(() => { M.note = 'Link copied.'; render(); }, () => {}); break;
     case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length, M.st.decks === 2 ? 2 : 1))); break;
     case 'decks': { const v = Number(b.dataset.v); if (M.st && (M.st.decks || 1) !== v) guard(() => M.net.setDecks(M.code, v)); break; }

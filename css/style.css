@@ -220,3 +220,8 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
 .seg button.on { background: var(--gold); color: #2a2105; }
 .seg button:disabled { cursor: default; }
 .deck-tag { font-family: Figtree, sans-serif; font-size: 13px; vertical-align: 6px; }
+
+/* Share results */
+.share-row { margin-top: 14px; }
+.share-text { display: block; width: 100%; max-width: 420px; margin: 10px auto 0; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line);
+  background: rgba(0, 0, 0, .28); color: var(--ink); font: 14px/1.5 Figtree, sans-serif; resize: none; }
