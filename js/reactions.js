@@ -10,9 +10,21 @@ export const EMOJIS = [
   '🙄', '😤', '🥲', '🫡', '🤫', '👀', '🤝', '🎉', '😈',
   '❤️', '😘', '😨', '🍿', '🥊', '😮', // heart, kiss, scared, popcorn, fight, surprise
 ];
-// Your group's own word reactions. Edit this list to add more (keep each under 20 characters).
-// They travel exactly like emojis, so changing the list needs no Firebase changes.
-export const WORDS = ['Sekar', 'Blitz', 'Cut', 'Douglas'];
+// Word reactions, by table type (chosen when the table is created). Edit these lists to change
+// them (keep each under 20 characters). They travel like emojis, so no Firebase changes are needed.
+export const WORDS_BY_MODE = {
+  private: ['Sekar', 'Blitz', 'Cut', 'Douglas'], // your group's own
+  public: ['Blitz', 'Cut'],
+};
+let WORDS = WORDS_BY_MODE.private;
+
+/** Use the word reactions for this table type ('private' or 'public'). */
+export function setMode(m) {
+  const next = WORDS_BY_MODE[m === 'public' ? 'public' : 'private'];
+  if (next === WORDS) return;
+  WORDS = next;
+  if (picker && !picker.hidden) paint();
+}
 const COOLDOWN = 2000; // ms between reactions from one player
 export const MAX_TEXT = 20; // characters in a custom message
 

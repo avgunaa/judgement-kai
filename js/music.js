@@ -2,8 +2,16 @@
 // Each player's browser plays it on its own; it isn't synced between players.
 // Browsers may block sound that starts without a click, so a Play button appears if that happens.
 
-// YouTube Music playlist: music.youtube.com/playlist?list=OLAK5uy_lFcm10yvi8qRycgNZCYYs8zRSVYamePy8
-const LIST = 'OLAK5uy_lFcm10yvi8qRycgNZCYYs8zRSVYamePy8';
+// What plays, by table type (chosen when the table is created):
+// - private: your group's YouTube Music playlist
+//   (music.youtube.com/playlist?list=OLAK5uy_lFcm10yvi8qRycgNZCYYs8zRSVYamePy8)
+// - public: a generic lofi stream, Lofi Girl's "lofi hip hop radio - beats to relax/study to"
+//   (youtube.com/watch?v=jfKfPfyJRdk)
+const SOURCES = {
+  private: { list: 'OLAK5uy_lFcm10yvi8qRycgNZCYYs8zRSVYamePy8' },
+  public: { video: 'jfKfPfyJRdk' },
+};
+let mode = 'private';
 const VOLUME = 40;
 
 const store = {
@@ -86,10 +94,14 @@ async function createPlayer() {
   // The YouTube API replaces this element with its iframe, so give it a fresh one.
   q('.music-frame').innerHTML = '<div id="yt-player"></div>';
   try { await loadApi(); } catch { paint('Music couldn’t load.'); return; }
-  if (off || !dock) return;
+  if (off || !dock || player) return;
+  const src = SOURCES[mode] || SOURCES.private;
+  const vars = { autoplay: 1, playsinline: 1, rel: 0 };
+  if (src.list) Object.assign(vars, { list: src.list, listType: 'playlist', loop: 1 });
   player = new window.YT.Player('yt-player', {
     width: '100%', height: '100%',
-    playerVars: { list: LIST, listType: 'playlist', autoplay: 1, loop: 1, playsinline: 1, rel: 0 },
+    ...(src.video ? { videoId: src.video } : {}),
+    playerVars: vars,
     events: {
       onReady: (e) => {
         if (muted) e.target.mute(); else { e.target.unMute(); e.target.setVolume(VOLUME); }
@@ -99,7 +111,7 @@ async function createPlayer() {
       onStateChange: (e) => {
         if (e.data === 1) { errors = 0; setTimeout(checkPlaying, 300); }
         // When the playlist ends, start again from the first song.
-        if (e.data === 0) { try { player.playVideoAt(0); } catch { /* ignore */ } }
+        if (e.data === 0) { try { if ((SOURCES[mode] || {}).list) player.playVideoAt(0); else player.playVideo(); } catch { /* ignore */ } }
       },
       onError: () => {
         errors++;
@@ -185,8 +197,15 @@ function destroyPlayer() {
   if (f) f.innerHTML = '';
 }
 
-/** Show the music player and start playing (unless the player turned music off). */
-export function start() {
+/**
+ * Show the music player and play the music for this table type ('private' or 'public'),
+ * unless the person turned music off. Safe to call often: it only acts when something changed.
+ */
+export function start(tableMode = 'private') {
+  const m = tableMode === 'public' ? 'public' : 'private';
+  if (dock && m === mode) return;
+  if (m !== mode) destroyPlayer();
+  mode = m;
   if (!dock) buildDock();
   paint();
   if (!off) createPlayer();

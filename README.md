@@ -87,11 +87,17 @@ Open <http://localhost:8080>. To check online play, use two different browsers, 
 
 When you sit down at a table, a YouTube Music playlist starts playing in a small player at the bottom of the page. Each player's browser plays its own copy, so the music isn't synced between players. Use **Mute** or **Off**; the page remembers your choice. Some browsers block sound that starts on its own; if so, a **Play** button appears. To change the music, put another playlist's ID (the part after `list=` in its link) in `LIST` at the top of `js/music.js`.
 
-**Reactions:** tap the 😀 button at the bottom-left to send an emoji or a GIF. It pops up over your seat on everyone's screen, and you can send one every two seconds. Next to the emojis are your group's word reactions (Sekar, Blitz, Cut, Douglas); to change them, edit the `WORDS` list at the top of `js/reactions.js`. The **Message** tab sends a short custom message (up to 20 characters) that pops up over your seat. If you add GIFs to your pack, a **GIFs** tab appears too; see [`gifs/README.md`](gifs/README.md).
+**Reactions:** tap the 😀 button at the bottom-left to send an emoji or a GIF. It pops up over your seat on everyone's screen, and you can send one every two seconds. Next to the emojis are your group's word reactions (Sekar, Blitz, Cut, Douglas); to change them, edit `WORDS_BY_MODE` at the top of `js/reactions.js`. The **Message** tab sends a short custom message (up to 20 characters) that pops up over your seat. If you add GIFs to your pack, a **GIFs** tab appears too; see [`gifs/README.md`](gifs/README.md).
 
 **Watching:** anyone with the link can choose **Just watch** instead of **Join as a player**, and the home page has a **Watch** button next to Join. Watchers see the table live, but not anyone's cards, so they can't tip off a player. They can send reactions, which show at the bottom of the screen with their name. A watcher can still sit down while the table is in the lobby, if there's a free seat. Once a game has started, new arrivals can only watch.
 
 **Host controls:** the person who starts a table is its host. In the lobby, the host can **Remove** anyone. During a game, **End game** (after a confirmation) sends everyone back to the lobby. After a game, **Back to lobby** reopens the table instead of Play again. In the lobby, new people can join, anyone can leave, and the host deals the next game. Only the host can do these things, and the Firebase rules enforce it. Someone who's removed becomes a watcher, and they can sit down again from the lobby if the host lets them stay.
+
+**Private or Public table:** when you start a table (and on the one-device setup), choose **Private** or **Public**. This doesn't change who can join; anyone with the link can. It changes the extras:
+- **Private:** your group's word reactions (Sekar, Blitz, Cut, Douglas) and your YouTube Music playlist.
+- **Public:** only the generic words (Blitz, Cut), and a generic lofi stream (Lofi Girl's "lofi hip hop radio") instead of your playlist.
+
+The table keeps its type through Play again and Back to lobby. To change what each type plays, edit `SOURCES` at the top of `js/music.js`.
 
 If someone reloads the page, they get their seat back, as long as they use the same browser on the same device. Anyone who joins after the game has started can watch but not play.
 

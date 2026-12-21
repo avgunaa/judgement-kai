@@ -18,7 +18,7 @@ const M = {
   net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
   uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
   code: null, st: null, snap: null, optimistic: null, unsub: null, unsubR: null, pre: null, inviteInfo: null, watching: false, rounds: 0,
-  lnames: ['', ''], lrounds: 0, ldecks: 1, reveal: -1,
+  lnames: ['', ''], lrounds: 0, ldecks: 1, lmode: 'private', newMode: 'private', reveal: -1,
 };
 
 /* ---------- small renderers ---------- */
@@ -56,6 +56,7 @@ function homeH() {
   } else {
     online = `<p class="small mute">Start a table and send your friends the link or the four-letter code.</p>
       <div class="row"><label for="name">Your name</label><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" style="flex:1;max-width:240px"></div>
+      <div style="margin-top:10px">${modeSwitch(M.newMode, 'newmode')}</div>
       <div class="row" style="margin-top:10px"><button class="btn" data-act="create" ${M.busy ? 'disabled' : ''}>Start a table</button>
       <span class="mute">or</span><input id="code" maxlength="4" placeholder="Code" value="${esc(M.codeIn)}" style="width:110px;text-transform:uppercase" autocomplete="off">
       <button class="btn ghost" data-act="join" ${M.busy ? 'disabled' : ''}>Join</button>
@@ -68,6 +69,7 @@ function homeH() {
   <section class="panel"><h2>Pass one device around</h2><p class="small mute">Each player’s cards stay hidden until they tap to see them.</p>
     ${M.lnames.map((v, i) => `<div class="row" style="margin-top:8px"><input class="lname" data-i="${i}" value="${esc(v)}" placeholder="Player ${i + 1}" maxlength="16" style="flex:1" aria-label="Player ${i + 1} name">
       <button class="btn ghost" data-act="ldel" data-i="${i}" ${M.lnames.length <= 2 ? 'disabled' : ''} aria-label="Remove player ${i + 1}">✕</button></div>`).join('')}
+    <div style="margin-top:12px">${modeSwitch(M.lmode, 'lmode')}</div>
     <div style="margin-top:12px">${deckSwitch(M.ldecks, 'ldecks')}</div>
     <div class="row" style="margin-top:12px"><label for="lrounds">Rounds</label><input id="lrounds" type="number" min="1" max="${maxL}" value="${Math.min(M.lrounds || maxL, maxL)}" style="width:90px"><span class="small mute">up to ${maxL}</span></div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" data-act="ladd" ${M.lnames.length >= E.MAX_PLAYERS ? 'disabled' : ''}>Add player</button><button class="btn" data-act="lstart">Deal</button></div>
@@ -96,6 +98,14 @@ function inviteH() {
   <p class="small"><button class="btn ghost slim" data-act="home">Go to the home page instead</button></p>${RULES}`;
 }
 
+// Private / Public: which reactions and music the table gets (chosen when it's created).
+const tableModeOf = (st) => (st && st.mode === 'public' ? 'public' : 'private');
+const modeSwitch = (mode, act) => `<div class="row deckrow"><span>Table</span>
+  <div class="seg" role="group" aria-label="Table type">
+    <button type="button" data-act="${act}" data-v="private" class="${mode === 'public' ? '' : 'on'}" aria-pressed="${mode !== 'public'}">Private</button>
+    <button type="button" data-act="${act}" data-v="public" class="${mode === 'public' ? 'on' : ''}" aria-pressed="${mode === 'public'}">Public</button></div>
+  <span class="small mute">${mode === 'public' ? 'Generic reactions and lofi music, for playing with anyone' : 'Your group’s reactions and playlist'}</span></div>`;
+
 // The 1 deck / 2 decks switch (lobby and one-device setup).
 const deckSwitch = (decks, act, disabled = false) => `<div class="row deckrow"><span>Cards</span>
   <div class="seg" role="group" aria-label="Number of decks">
@@ -116,6 +126,7 @@ function lobbyH(st) {
       <button class="btn" data-act="sit" ${M.busy ? 'disabled' : ''}>Sit down and play</button></div>` : '<p class="small mute" style="margin:0">The table is full.</p>'}</section>` : ''}
   <section class="panel"><h2>${n} at the table</h2><ul class="seatlist">${st.players.map((id, i) => `<li><span>${esc(st.names[i] || 'Player ' + (i + 1))}${id === M.uid ? ' (you)' : ''}${id === st.host ? ' <span class="tag">HOST</span>' : ''}</span>
       ${host && id !== st.host ? `<button class="btn ghost slim" data-act="kick" data-uid="${esc(id)}" ${M.busy ? 'disabled' : ''} aria-label="Remove ${esc(st.names[i] || 'player')}">Remove</button>` : ''}</li>`).join('')}</ul>
+    <p class="small mute" style="margin:0 0 10px">${tableModeOf(st) === 'public' ? '<b>Public table</b>: generic reactions and lofi music.' : '<b>Private table</b>: your group’s reactions and playlist.'}</p>
     ${host ? deckSwitch(decks, 'decks', M.busy) : `<p class="small mute">Playing with ${decks === 2 ? '<b>2 decks</b> (104 cards)' : '1 deck'}.</p>`}
     ${host ? `<div class="row" style="margin-top:12px"><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="${maxR}" value="${Math.min(M.rounds || maxR, maxR)}" style="width:90px"><span class="small mute">up to ${maxR} with ${Math.max(n, 2)} players</span></div>
       <div class="row" style="margin-top:12px"><button class="btn" data-act="start" ${n < 2 || M.busy ? 'disabled' : ''}>Deal the first round</button>
@@ -309,6 +320,11 @@ function render() {
     h = tableH(M.st, me, Math.max(me, 0), false);
   }
   $app.innerHTML = h;
+  // Reactions and music follow the table's type, once we know it.
+  if ((M.view === 'online' || M.view === 'local') && M.st) {
+    react.setMode(tableModeOf(M.st));
+    music.start(tableModeOf(M.st));
+  }
   autoPlay();
   watchDeals();
   // Everyone at a table can send reactions: players and watchers alike.
@@ -365,7 +381,6 @@ function enterOnline(code, seat) {
     render();
   },
     (e) => { M.err = errText(e); render(); });
-  music.start();
   render();
 }
 async function leave() {
@@ -491,7 +506,9 @@ $app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
   switch (b.dataset.act) {
-    case 'create': if (!needName()) guard(async () => enterOnline(await M.net.createTable(M.name), 'seated')); break;
+    case 'create': if (!needName()) guard(async () => enterOnline(await M.net.createTable(M.name, M.newMode), 'seated')); break;
+    case 'newmode': M.newMode = b.dataset.v === 'public' ? 'public' : 'private'; render(); break;
+    case 'lmode': M.lmode = b.dataset.v === 'public' ? 'public' : 'private'; render(); break;
     case 'join': {
       if (needName()) break;
       const code = M.codeIn.trim().toUpperCase();
@@ -529,9 +546,9 @@ $app.addEventListener('click', (e) => {
     case 'lstart': {
       const names = M.lnames.map((v, i) => v.trim() || 'Player ' + (i + 1));
       M.st = E.newGame(names.map((_, i) => 'local' + i), names, M.lrounds || E.maxRounds(names.length, M.ldecks), undefined, M.ldecks);
+      M.st.mode = M.lmode;
       Object.assign(M, { view: 'local', reveal: -1, err: '', note: '' });
       seenKey = 'start';
-      music.start();
       render();
       break;
     }

@@ -46,14 +46,14 @@ const makeCode = () => {
   return Array.from(a, (x) => LETTERS[x % LETTERS.length]).join('');
 };
 
-export async function createTable(name) {
+export async function createTable(name, mode = 'private') {
   for (let k = 0; k < 6; k++) {
     const code = makeCode();
     try {
       await fs.runTransaction(db, async (tx) => {
         if ((await tx.get(ref(code))).exists()) throw fail('taken', 'Code taken');
         const now = Date.now();
-        tx.set(ref(code), { phase: 'lobby', host: uid, players: [uid], names: [name], created: now, updated: now });
+        tx.set(ref(code), { phase: 'lobby', host: uid, players: [uid], names: [name], mode: mode === 'public' ? 'public' : 'private', created: now, updated: now });
       });
       return code;
     } catch (e) {
@@ -106,7 +106,7 @@ export function leaveLobby(code) {
 
 // ---- Host controls ----
 // A lobby document: the seats and names only. Writing it with set() clears any game in progress.
-const lobbyDoc = (d, players, names) => ({ phase: 'lobby', host: d.host, players, names, decks: d.decks === 2 ? 2 : 1, created: d.created || Date.now(), updated: Date.now() });
+const lobbyDoc = (d, players, names) => ({ phase: 'lobby', host: d.host, players, names, decks: d.decks === 2 ? 2 : 1, mode: d.mode === 'public' ? 'public' : 'private', created: d.created || Date.now(), updated: Date.now() });
 
 /** Host: end the game in progress (or reopen the table after one) and go back to the lobby with the same people. */
 export function backToLobby(code) {
@@ -147,7 +147,7 @@ export function startGame(code, rounds) {
     if (!d || d.phase !== 'lobby' || d.host !== uid) throw fail('illegal', 'Only the host can deal.');
     if (d.players.length < E.MIN_PLAYERS) throw fail('illegal', 'You need at least 2 players.');
     const st = E.newGame(d.players, d.names, rounds, undefined, d.decks === 2 ? 2 : 1);
-    Object.assign(st, { host: d.host, created: d.created, updated: Date.now() });
+    Object.assign(st, { host: d.host, mode: d.mode === 'public' ? 'public' : 'private', created: d.created, updated: Date.now() });
     tx.set(ref(code), toDb(st));
   });
 }
