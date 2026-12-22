@@ -75,5 +75,35 @@ service cloud.firestore {
         && request.resource.data.v is string
         && request.resource.data.v.size() <= 80; // the app limits messages to 20 characters; 80 leaves room for emoji
     }
+
+    // Anonymous game stats: one record per finished game, keyed by the game's random id.
+    // No names, table codes or player ids. Anyone can read them; records can only be created
+    // (never changed), and must make sense.
+    match /stats/{gameId} {
+      function validGame(d) {
+        return d.keys().hasOnly(['n', 'decks', 'two', 'gen', 'rounds', 'bids', 'hits', 'win', 'at'])
+          && d.keys().hasAll(['n', 'decks', 'two', 'gen', 'rounds', 'bids', 'hits', 'win', 'at'])
+          && d.decks in [1, 2] && d.two == (d.decks == 2 ? 1 : 0) && d.gen in [0, 1]
+          && d.n is int && d.n >= 2 && d.n <= (d.decks == 2 ? 12 : 8)
+          && d.rounds is int && d.rounds >= 1 && d.rounds <= 10
+          && d.bids == d.n * d.rounds
+          && d.hits is int && d.hits >= 0 && d.hits <= d.bids
+          && d.win is int && d.win >= -1000 && d.win <= 1000
+          && d.at == request.time;
+      }
+      allow read: if true;
+      allow create: if request.auth != null && validGame(request.resource.data);
+    }
+
+    // Feedback: anyone signed in can send it; nobody can read it through the site.
+    // Read it in the Firebase console: Firestore Database > Data > feedback.
+    match /feedback/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['text', 'name', 'where', 'at'])
+        && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
+        && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 40))
+        && request.resource.data.where in ['home', 'table']
+        && request.resource.data.at == request.time;
+    }
   }
 }

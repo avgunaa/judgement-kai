@@ -75,6 +75,7 @@ export function newGame(players, names, total, rng = cryptoRng, decks = 1) {
   if (n < MIN_PLAYERS || n > maxPlayers(decks)) throw new Error(`Judgement needs 2 to ${maxPlayers(decks)} players with ${decks} deck${decks === 2 ? 's' : ''}`);
   const st = {
     v: 2, n, decks, players: players.slice(), names: names.slice(),
+    gameId: Array.from({ length: 16 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[rng(36)]).join(''), // anonymous id for stats
     total: Math.max(1, Math.min(total || maxRounds(n, decks), maxRounds(n, decks))),
     round: 1, dealer: rng(n), scores: Array(n).fill(0), hist: [], seq: 0,
   };
@@ -253,6 +254,17 @@ export function playAgain(st, rng = cryptoRng, { shuffle = true } = {}) {
   delete st.rematch; // the new game starts with a clean slate
   delete st.ready;
   return true;
+}
+
+/**
+ * Anonymous summary of a finished game, for the stats page: no names or ids.
+ * bids = every bid made (players x rounds); hits = bids that were made exactly.
+ */
+export function gameSummary(st) {
+  const rounds = st.hist.length;
+  const hits = st.hist.reduce((t, r) => t + r.b.filter((b, i) => b === r.w[i]).length, 0);
+  const decks = st.decks === 2 ? 2 : 1;
+  return { n: st.n, decks, two: decks === 2 ? 1 : 0, rounds, bids: st.n * rounds, hits, win: Math.max(...st.scores) };
 }
 
 /** Indexes of the leader(s) by score. */

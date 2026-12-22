@@ -265,3 +265,15 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
 
 /* When the middle of a crowded table has no room, its text moves just below the table. */
 .table-caption { text-align: center; font-size: 13px; color: var(--mute); margin: -40px 0 14px; }
+
+/* Stats and feedback */
+.footlinks { margin-top: 14px; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 12px 0; }
+.stat { background: rgba(0, 0, 0, .25); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.stat b { font: 800 24px/1.1 Figtree, sans-serif; color: var(--gold); font-variant-numeric: tabular-nums; }
+.stat span { font-size: 13px; color: var(--mute); }
+.fb-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 70; }
+.panel.fb { position: fixed; z-index: 71; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 24px)); margin: 0;
+  background: #0d2a1d; border: 1.5px solid var(--gold); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
+.panel.fb textarea { display: block; width: 100%; font: 16px/1.4 Figtree, sans-serif; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line);
+  background: rgba(0, 0, 0, .28); color: var(--ink); resize: vertical; }

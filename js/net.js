@@ -201,6 +201,34 @@ export function watchReactions(code, onReaction) {
   }, () => {});
 }
 
+// ---- Feedback and anonymous stats ----
+
+/** Save a feedback message. The site can't read feedback back; the owner reads it in the Firebase console. */
+export function sendFeedback({ text, name, where }) {
+  const d = { text, where, at: fs.serverTimestamp() };
+  if (name) d.name = name;
+  return fs.addDoc(fs.collection(db, 'feedback'), d);
+}
+
+/** Record a finished game once: the id is the game's random id, and the rules only allow creating it. */
+export function recordGame(st, mode) {
+  if (!st.gameId || st.phase !== 'over') return Promise.resolve();
+  return fs.setDoc(fs.doc(db, 'stats', st.gameId), { ...E.gameSummary(st), gen: mode === 'public' ? 1 : 0, at: fs.serverTimestamp() });
+}
+
+/** Totals for the stats page, worked out by Firestore (it doesn't download every game). */
+export async function loadStats() {
+  const games = fs.collection(db, 'stats');
+  const [totals, sizes, best] = await Promise.all([
+    fs.getAggregateFromServer(games, {
+      games: fs.count(), rounds: fs.sum('rounds'), seats: fs.sum('n'), bids: fs.sum('bids'), hits: fs.sum('hits'), two: fs.sum('two'), gen: fs.sum('gen'),
+    }),
+    Promise.all(Array.from({ length: 11 }, (_, k) => fs.getCountFromServer(fs.query(games, fs.where('n', '==', k + 2))).then((s) => [k + 2, s.data().count]))),
+    fs.getDocs(fs.query(games, fs.orderBy('win', 'desc'), fs.limit(1))),
+  ]);
+  return { ...totals.data(), sizes: Object.fromEntries(sizes), best: best.empty ? null : best.docs[0].data().win };
+}
+
 export function watch(code, onState, onError) {
   return fs.onSnapshot(ref(code), (s) => onState(s.exists() ? fromDb(s.data()) : null), onError);
 }

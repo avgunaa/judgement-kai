@@ -18,7 +18,7 @@ const M = {
   net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
   uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
   code: null, st: null, snap: null, optimistic: null, unsub: null, unsubR: null, pre: null, inviteInfo: null, watching: false, rounds: 0,
-  shareText: '', newMode: 'private',
+  shareText: '', newMode: 'private', panel: '', stats: null, recorded: {}, fbOpen: false, fbText: '', fbName: '', fbSent: false,
 };
 
 /* ---------- small renderers ---------- */
@@ -64,7 +64,10 @@ function homeH() {
   }
   return `<div class="hero"><div><h1>Judgement</h1><p class="mute" style="margin:10px 0 0">Bid how many hands you’ll win, then win exactly that many. 2 to 8 players, or up to 12 with two decks.</p></div><div class="fan">${fan}</div></div>
   ${errH()}
-  <section class="panel"><h2>Play online with friends</h2>${online}</section>${RULES}`;
+  <section class="panel"><h2>Play online with friends</h2>${online}</section>
+  ${M.netState === 'ready' ? `<div class="row footlinks"><button class="btn ghost slim" data-act="stats" aria-expanded="${M.panel === 'stats'}">📊 Stats</button>
+    <button class="btn ghost slim" data-act="fb-open">💬 Send feedback</button></div>` : ''}
+  ${M.panel === 'stats' ? statsH() : ''}${RULES}`;
 }
 
 /* ---------- invite link: straight to the table ---------- */
@@ -295,7 +298,8 @@ function tableH(st, me, anchor) {
       }
       // Share the final scorecard to a group chat (everyone at the table, watchers too).
       ctl += `<div class="bids share-row">${canShare() ? `<button class="btn ghost" data-act="share">Share results</button>` : ''}
-        <button class="btn ghost" data-act="copy-score">Copy scorecard</button></div>
+        <button class="btn ghost" data-act="copy-score">Copy scorecard</button>
+        <button class="btn ghost" data-act="fb-open">💬 Send feedback</button></div>
         ${M.shareText ? `<textarea class="share-text" readonly rows="${M.shareText.split('\n').length}" aria-label="Scorecard">${esc(M.shareText)}</textarea>
           <p class="small mute" style="text-align:center">Couldn’t copy automatically: select the text above and copy it.</p>` : ''}`;
       ctl += isHostHere(st)
@@ -351,6 +355,61 @@ function tableH(st, me, anchor) {
       <tr><th>Total</th>${st.scores.map((s) => `<th>${s}</th>`).join('')}</tr></table></div><p class="small mute">Each cell is bid/won, then that round’s points.</p></details>`;
   }
   return h + RULES;
+}
+
+/* ---------- stats and feedback ---------- */
+function statsH() {
+  const s = M.stats;
+  let body;
+  if (!s || s === 'loading') body = '<p class="mute">Counting games…</p>';
+  else if (s === 'error') body = '<p>Couldn’t load the stats. If they were only just added, the table’s owner needs to publish the latest <code>firestore.rules</code> in Firebase.</p>';
+  else if (!s.games) body = '<p class="mute">No finished games yet. Stats start counting from the next game that ends.</p>';
+  else {
+    const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '–');
+    const top = Object.entries(s.sizes || {}).sort((a, b) => b[1] - a[1])[0];
+    const tiles = [
+      ['Games played', s.games.toLocaleString()], ['Rounds played', (s.rounds || 0).toLocaleString()],
+      ['Average table', `${(s.seats / s.games).toFixed(1)} players`], ['Most common table', top && top[1] ? `${top[0]} players` : '–'],
+      ['Bids hit exactly', pct(s.hits, s.bids)], ['Best winning score', s.best ?? '–'],
+      ['Two-deck games', pct(s.two, s.games)], ['Gen version games', pct(s.gen, s.games)],
+    ];
+    body = `<div class="stat-grid">${tiles.map(([k, v]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>
+      <p class="small mute" style="margin-bottom:0">Every finished game counts once. No names, table codes or player IDs are stored.</p>`;
+  }
+  return `<section class="panel" aria-live="polite"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Stats</h2>
+    <button class="btn ghost slim" data-act="stats-refresh">Refresh</button></div>${body}</section>`;
+}
+async function openStats(force) {
+  if (!M.net) return;
+  if (M.panel === 'stats' && !force) { M.panel = ''; render(); return; }
+  M.panel = 'stats'; M.stats = 'loading'; render();
+  try { M.stats = await M.net.loadStats(); } catch (e) { console.error(e); M.stats = 'error'; }
+  render();
+}
+function feedbackH() {
+  const ready = M.netState === 'ready';
+  return `<div class="fb-backdrop" data-act="fb-close"></div>
+  <section class="panel fb" role="dialog" aria-modal="true" aria-labelledby="fb-h"><h2 id="fb-h">Send feedback</h2>
+  ${M.fbSent ? '<p>Thanks! Your feedback was sent.</p><div class="row"><button class="btn" data-act="fb-close">Close</button></div>'
+    : !ready ? '<p>Feedback needs a connection to the game server. Check your connection and try again.</p><div class="row"><button class="btn ghost" data-act="fb-close">Close</button></div>'
+    : `<p class="small mute" style="margin-top:0">Ideas, bugs, anything at all. It goes straight to whoever runs this game. No email needed.</p>
+    <textarea id="fbtext" maxlength="1000" rows="5" placeholder="What should they know?">${esc(M.fbText)}</textarea>
+    <div class="row" style="margin-top:8px"><input id="fbname" maxlength="40" placeholder="Your name (optional)" value="${esc(M.fbName)}" style="flex:1">
+      <span class="small mute fb-count">${M.fbText.length}/1000</span></div>
+    ${errH()}
+    <div class="row" style="margin-top:10px"><button class="btn" data-act="fb-send" ${M.busy || !M.fbText.trim() ? 'disabled' : ''}>Send</button>
+      <button class="btn ghost" data-act="fb-close">Cancel</button></div>`}</section>`;
+}
+let lastFeedback = 0;
+async function sendFeedback() {
+  const text = M.fbText.trim().slice(0, 1000), name = M.fbName.trim().slice(0, 40);
+  if (!text || !M.net) return;
+  if (Date.now() - lastFeedback < 20000) { M.err = 'You just sent feedback. Give it a few seconds before sending more.'; render(); return; }
+  await guard(async () => {
+    await M.net.sendFeedback({ text, name, where: M.view === 'online' ? 'table' : 'home' });
+    lastFeedback = Date.now();
+    Object.assign(M, { fbSent: true, fbText: '' });
+  });
 }
 
 /* ---------- table layout ---------- */
@@ -459,6 +518,7 @@ function render() {
     const me = M.st.players.indexOf(M.uid);
     h = tableH(M.st, me, Math.max(me, 0));
   }
+  if (M.fbOpen) h += feedbackH();
   $app.innerHTML = h;
   layoutTable(); // fit seats and table cards to this screen before anything measures them
   // Reactions and music follow the table's type, once we know it.
@@ -468,6 +528,12 @@ function render() {
   }
   autoPlay();
   watchDeals();
+  // Anonymous stats: each seated player's screen offers to record a finished game; the first one wins.
+  const fin = M.view === 'online' && M.st && M.st.phase === 'over' ? M.st : null;
+  if (fin && fin.gameId && (fin.players || []).includes(M.uid) && !M.recorded[fin.gameId]) {
+    M.recorded[fin.gameId] = true;
+    setTimeout(() => M.net.recordGame(fin, tableModeOf(fin)).catch(() => {}), Math.random() * 1500); // already recorded: fine
+  }
   // Everyone at a table can send reactions: players and watchers alike.
   react.setAvailable(M.view === 'online' && !!M.st);
   if (fid) {
@@ -628,6 +694,12 @@ function move(fn, { instant = true } = {}) {
 
 $app.addEventListener('input', (e) => {
   const t = e.target;
+  if (t.id === 'fbtext' || t.id === 'fbname') { // update the count and Send button without redrawing
+    if (t.id === 'fbtext') M.fbText = t.value; else M.fbName = t.value;
+    const c = $app.querySelector('.fb-count'); if (c) c.textContent = `${M.fbText.length}/1000`;
+    const s = $app.querySelector('[data-act=fb-send]'); if (s) s.disabled = M.busy || !M.fbText.trim();
+    return;
+  }
   if (t.id === 'name') M.name = t.value;
   else if (t.id === 'code') M.codeIn = t.value.toUpperCase();
   else if (t.id === 'rounds') M.rounds = Number(t.value) || 0;
@@ -635,6 +707,7 @@ $app.addEventListener('input', (e) => {
 $app.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'code') $app.querySelector('[data-act=join]')?.click();
 });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && M.fbOpen) { M.fbOpen = false; M.err = ''; render(); } });
 $app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
@@ -671,6 +744,11 @@ $app.addEventListener('click', (e) => {
       return true;
     })); break; }
     case 'ready': { const v = b.dataset.v === '1'; guard(() => M.net.setReady(M.code, v)); break; }
+    case 'stats': openStats(false); break;
+    case 'stats-refresh': openStats(true); break;
+    case 'fb-open': Object.assign(M, { fbOpen: true, fbSent: false, err: '' }); render(); document.getElementById('fbtext')?.focus(); break;
+    case 'fb-close': Object.assign(M, { fbOpen: false, err: '' }); render(); break;
+    case 'fb-send': sendFeedback(); break;
     case 'copy': navigator.clipboard?.writeText(inviteLink()).then(() => { M.note = 'Link copied.'; render(); }, () => {}); break;
     case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length, M.st.decks === 2 ? 2 : 1))); break;
     case 'decks': { const v = Number(b.dataset.v); if (M.st && (M.st.decks || 1) !== v) guard(() => M.net.setDecks(M.code, v)); break; }

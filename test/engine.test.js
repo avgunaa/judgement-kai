@@ -238,3 +238,12 @@ test('two decks seat up to 12 players; one deck up to 8', () => {
     assert.ok(st.total * n <= 104, 'never deals more than 104 cards');
   }
 });
+
+test('each game gets a fresh anonymous id, and an anonymous summary', () => {
+  const st = E.newGame(ids(3), ids(3), 2);
+  assert.match(st.gameId, /^[a-z0-9]{16}$/);
+  st.phase = 'over'; const id = st.gameId; E.playAgain(st); assert.notEqual(st.gameId, id, 'Play again is a new game');
+  const done = { n: 3, decks: 1, scores: [20, -10, 5], hist: [{ b: [1, 0, 1], w: [1, 1, 0] }, { b: [0, 1, 0], w: [0, 1, 1] }] };
+  assert.deepEqual(E.gameSummary(done), { n: 3, decks: 1, two: 0, rounds: 2, bids: 6, hits: 3, win: 20 });
+  assert.ok(!('names' in E.gameSummary(done)) && !('players' in E.gameSummary(done)));
+});
