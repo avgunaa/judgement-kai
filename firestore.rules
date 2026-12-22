@@ -116,14 +116,32 @@ service cloud.firestore {
       allow create: if request.auth != null && request.auth.uid == uid && validResult(request.resource.data);
     }
 
+    // Everyone's result in each finished game, one record per person, so nobody is counted twice.
+    // Saved by whichever player's browser gets there first. It must fit the game saved in stats.
+    match /seats/{id} {
+      function fits(d, game) {
+        return d.keys().hasOnly(['game', 'name', 'key', 'rounds', 'hits', 'won', 'score', 'at'])
+          && d.name is string && d.name.size() >= 1 && d.name.size() <= 16
+          && d.key is string && d.key.size() <= 20
+          && d.rounds == game.rounds
+          && d.hits is int && d.hits >= 0 && d.hits <= d.rounds
+          && d.score is int && d.score >= -1000 && d.score <= game.win
+          && d.won == (d.score == game.win ? 1 : 0)
+          && d.at == request.time;
+      }
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+        && fits(request.resource.data, get(/databases/$(database)/documents/stats/$(request.resource.data.game)).data);
+    }
+
     // Running totals for each name. Anyone can read them. They only ever grow by exactly one game,
-    // matching a private record (above) that is saved for the first time in the same step.
-    match /names/{key} {
-      function record() { return /databases/$(database)/documents/players/$(request.auth.uid)/games/$(request.resource.data.last); }
+    // matching a seat record (above) that is saved for the first time in the same step.
+    match /totals/{key} {
+      function seat() { return /databases/$(database)/documents/seats/$(request.resource.data.last); }
       function addsOneGame(was) {
         let d = request.resource.data;
-        let r = getAfter(record()).data;
-        return !exists(record())
+        let r = getAfter(seat()).data;
+        return !exists(seat())
           && d.keys().hasOnly(['name', 'games', 'wins', 'rounds', 'hits', 'points', 'best', 'last', 'at'])
           && r.key == key && d.name == r.name
           && d.games == was.games + 1 && d.wins == was.wins + r.won

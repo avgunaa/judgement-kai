@@ -210,56 +210,76 @@ export function sendFeedback({ text, name, where }) {
   return fs.addDoc(fs.collection(db, 'feedback'), d);
 }
 
-/** Record a finished game once: the id is the game's random id, and the rules only allow creating it. */
-export function recordGame(st, mode) {
-  if (!st.gameId || st.phase !== 'over') return Promise.resolve();
-  return fs.setDoc(fs.doc(db, 'stats', st.gameId), { ...E.gameSummary(st), gen: mode === 'public' ? 1 : 0, at: fs.serverTimestamp() });
+const has = async (...path) => (await fs.getDoc(fs.doc(db, ...path))).exists();
+
+/** Save once. If it fails because someone else's browser saved it at the same moment, that's fine. */
+async function saveOnce(path, write) {
+  for (let tries = 1; ; tries++) {
+    if (await has(...path)) return;
+    try { await write(); return; } catch (e) {
+      if (tries >= 4) { if (await has(...path)) return; throw e; }
+      await new Promise((r) => setTimeout(r, 150 * tries + Math.random() * 250));
+    }
+  }
 }
 
-/**
- * Record your own result in a finished game, once: privately under this browser's hidden id
- * (players/{uid}/games), and added to the public running totals for the name you played as (names/).
- * The public totals don't say which browser a name came from.
- */
-export function recordMine(st, mode) {
-  const i = (st.players || []).indexOf(uid), name = String((st.names || [])[i] || '').trim();
-  if (i < 0 || !name || !st.gameId || st.phase !== 'over') return Promise.resolve();
-  const key = E.nameKey(name), r = E.playerSummary(st, i);
-  const mine = fs.doc(db, 'players', uid, 'games', st.gameId), total = fs.doc(db, 'names', key);
-  return fs.runTransaction(db, async (tx) => {
-    const done = await tx.get(mine), old = await tx.get(total);
-    if (done.exists()) return;
-    const t = old.exists() ? old.data() : { games: 0, wins: 0, rounds: 0, hits: 0, points: 0, best: r.score };
-    tx.set(mine, { ...r, name, key, decks: st.decks === 2 ? 2 : 1, gen: mode === 'public' ? 1 : 0, at: fs.serverTimestamp() });
-    tx.set(total, {
-      name, games: t.games + 1, wins: t.wins + r.won, rounds: t.rounds + r.rounds, hits: t.hits + r.hits,
-      points: t.points + r.score, best: Math.max(t.best, r.score), last: st.gameId, at: fs.serverTimestamp(),
-    });
+/** Add one person's result to the running totals for their name, once per game. */
+const addSeat = ({ id, ...r }) => saveOnce(['seats', id], () => fs.runTransaction(db, async (tx) => {
+  const seat = fs.doc(db, 'seats', id), total = fs.doc(db, 'totals', r.key);
+  const done = await tx.get(seat), old = await tx.get(total);
+  if (done.exists()) return;
+  const t = old.exists() ? old.data() : { games: 0, wins: 0, rounds: 0, hits: 0, points: 0, best: r.score };
+  tx.set(seat, { ...r, at: fs.serverTimestamp() });
+  tx.set(total, {
+    name: r.name, games: t.games + 1, wins: t.wins + r.won, rounds: t.rounds + r.rounds, hits: t.hits + r.hits,
+    points: t.points + r.score, best: Math.max(t.best, r.score), last: id, at: fs.serverTimestamp(),
   });
+}));
+
+/**
+ * Record a finished game, once however many browsers try:
+ * - stats/{gameId}: the anonymous game;
+ * - players/{uid}/games: your own result, private to this browser;
+ * - seats/ and totals/: everyone's result by name, so nobody has to come back to be counted.
+ *   These don't say which browser a name came from.
+ */
+export async function recordGame(st, mode) {
+  if (!st.gameId || st.phase !== 'over') return;
+  const gen = mode === 'public' ? 1 : 0, at = fs.serverTimestamp(), i = st.players.indexOf(uid);
+  await saveOnce(['stats', st.gameId], () => fs.setDoc(fs.doc(db, 'stats', st.gameId), { ...E.gameSummary(st), gen, at }));
+  const name = String((st.names || [])[i] || '').trim();
+  if (i >= 0 && name) {
+    const path = ['players', uid, 'games', st.gameId];
+    await saveOnce(path, () => fs.setDoc(fs.doc(db, ...path), { ...E.playerSummary(st, i), name, key: E.nameKey(name), decks: st.decks === 2 ? 2 : 1, gen, at }));
+  }
+  for (const r of E.seatResults(st)) await addSeat(r);
 }
 
 /**
- * Add finished games that are still stored in tables this browser sat at but aren't in the stats
- * yet: ones from before stats existed, or that ended after the player closed the page.
- * A table only keeps its latest game. Safe to repeat: every record is saved once.
+ * Add finished games still stored in tables this browser sat at: ones from before stats existed,
+ * or that ended after the player closed the page. A table only keeps its latest game.
+ * done: ids of games already added from here, to skip. Returns the updated list.
+ * own: also add this browser's own saved results by name (for games whose table has moved on).
  */
-export async function importPastGames() {
+export async function importPastGames(done, own) {
   const mine = await fs.getDocs(fs.query(fs.collection(db, 'games'), fs.where('players', 'array-contains', uid)));
+  const added = new Set(done);
   let failed = null;
   for (const t of mine.docs) {
     const d = t.data();
     if (d.phase !== 'over' || !(d.hist || []).length) continue;
     const st = { ...d, n: d.players.length, gameId: d.gameId || E.oldGameId(t.id, d) };
-    try {
-      if (!(await fs.getDoc(fs.doc(db, 'stats', st.gameId))).exists()) {
-        await recordGame(st, d.mode).catch(async (e) => { // another player's browser may have just added it
-          if (!(await fs.getDoc(fs.doc(db, 'stats', st.gameId))).exists()) throw e;
-        });
-      }
-      await recordMine(st, d.mode);
-    } catch (e) { failed = e; } // carry on with the other tables
+    if (added.has(st.gameId)) continue;
+    try { await recordGame(st, d.mode); added.add(st.gameId); } catch (e) { failed = e; } // carry on with the other tables
   }
-  if (failed) throw failed;
+  if (own) {
+    for (const g of (await fs.getDocs(fs.query(fs.collection(db, 'players', uid, 'games'), fs.limit(200)))).docs) {
+      if (added.has(g.id)) continue;
+      const { name, rounds, hits, won, score } = g.data(), key = E.nameKey(name);
+      try { await addSeat({ id: `${g.id}_${key}`, game: g.id, name, key, rounds, hits, won, score }); } catch (e) { failed = e; }
+    }
+  }
+  return { done: [...added], failed };
 }
 
 // Totals worked out by Firestore, without downloading every record. Firestore limits how many
@@ -272,15 +292,7 @@ async function totals(col, fields) {
   return { games, ...Object.fromEntries(fields.map((f, k) => [f, sums[k]])) };
 }
 
-async function allGames() {
-  const col = fs.collection(db, 'stats');
-  const [t, sizes, best] = await Promise.all([
-    totals(col, ['rounds', 'n', 'bids', 'hits', 'two', 'gen']),
-    Promise.all(Array.from({ length: 11 }, (_, k) => fs.getCountFromServer(fs.query(col, fs.where('n', '==', k + 2))).then((s) => [k + 2, s.data().count]))),
-    fs.getDocs(fs.query(col, fs.orderBy('win', 'desc'), fs.limit(1))),
-  ]);
-  return { ...t, sizes: Object.fromEntries(sizes), best: best.empty ? null : best.docs[0].data().win };
-}
+const allGames = () => totals(fs.collection(db, 'stats'), ['rounds', 'bids', 'hits']);
 
 async function myGames() {
   const col = fs.collection(db, 'players', uid, 'games');
@@ -290,13 +302,13 @@ async function myGames() {
     fs.getDocs(fs.query(col, fs.orderBy('at', 'desc'), fs.limit(50))),
   ]);
   const names = new Map(); // the names this browser has used lately, newest first
-  for (const d of recent.docs) if (!names.has(d.data().key)) names.set(d.data().key, d.data().name);
+  for (const d of recent.docs) { const { name } = d.data(), k = E.nameKey(name); if (!names.has(k)) names.set(k, name); }
   return { ...t, best: best.empty ? null : best.docs[0].data().score, names: [...names.values()] };
 }
 
-/** The 50 names with the most games. */
+/** Every name with a finished game (up to 300, most games first). */
 async function byName() {
-  const s = await fs.getDocs(fs.query(fs.collection(db, 'names'), fs.orderBy('games', 'desc'), fs.limit(50)));
+  const s = await fs.getDocs(fs.query(fs.collection(db, 'totals'), fs.orderBy('games', 'desc'), fs.limit(300)));
   return s.docs.map((d) => d.data());
 }
 

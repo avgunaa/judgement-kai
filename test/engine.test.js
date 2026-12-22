@@ -255,7 +255,10 @@ test('player results and name matching for stats', () => {
   assert.equal(E.playerSummary(st, 2).won, 0);
   assert.equal(E.nameKey(' Kai  Pulla '), E.nameKey('kai pulla'));
   assert.notEqual(E.nameKey('Ben'), E.nameKey('Benn'));
-  for (const n of ['a/b', '..', '🔥', '\ud83d', 'கை']) assert.match(E.nameKey(n), /^n_[^/]*$/);
+  for (const n of ['a/b', '..', '🔥', '\ud83d', 'கை']) assert.match(E.nameKey(n), /^n[0-9a-z]{1,13}$/);
+  const seats = E.seatResults({ ...st, gameId: 'g1', players: ['a', 'b', 'c'], names: ['Ben', 'ben', 'KP'] });
+  assert.equal(new Set(seats.map((s) => s.id)).size, 3, 'two Bens in one game both count');
+  assert.equal(seats[0].key, seats[1].key);
 });
 
 test('games from before game ids get the same id in every browser', () => {

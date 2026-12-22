@@ -366,23 +366,20 @@ function statsH() {
   else if (!s || s === 'loading') body = '<p class="mute">Counting games…</p>';
   else {
     const { all, mine, names } = s;
-    const you = !mine ? failed : !mine.games ? '<p class="mute">No finished games in this browser yet. Play one to the end and it shows up here.</p>'
-      : tilesH([['Games', mine.games.toLocaleString()], ['Wins', `${mine.won} (${pct(mine.won, mine.games)})`], ['Bids hit exactly', pct(mine.hits, mine.rounds)],
+    const personal = !mine ? failed : !mine.games ? '<p class="mute">You haven’t finished a game in this browser yet. Play one to the end and it shows up here.</p>'
+      : tilesH([['Games played', mine.games.toLocaleString()], ['Games won', `${mine.won} (${pct(mine.won, mine.games)})`], ['Hit rate', pct(mine.hits, mine.rounds)],
         ['Average score', Math.round(mine.score / mine.games)], ['Best score', mine.best ?? '–']])
         + `<p class="small mute">You’ve played as ${mine.names.map(esc).join(', ')}.</p>`;
-    const rows = (names || []).slice().sort((a, b) => b.wins - a.wins || b.wins / b.games - a.wins / a.games || b.points / b.games - a.points / a.games);
-    const table = !names ? failed : !rows.length ? '<p class="mute">No names yet.</p>'
-      : `<div class="scroll name-stats"><table><tr><th>Name</th><th>Games</th><th>Wins</th><th>Bids hit</th><th>Avg</th><th>Best</th></tr>
-        ${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.games)}</td><td>${esc(r.wins)}</td><td>${pct(r.hits, r.rounds)}</td><td>${Math.round(r.points / r.games)}</td><td>${esc(r.best)}</td></tr>`).join('')}</table></div>`;
-    const top = all && Object.entries(all.sizes || {}).sort((a, b) => b[1] - a[1])[0];
-    const games = !all ? failed : !all.games ? '<p class="mute">No finished games yet.</p>'
-      : tilesH([['Games played', all.games.toLocaleString()], ['Rounds played', all.rounds.toLocaleString()],
-        ['Average table', `${(all.n / all.games).toFixed(1)} players`], ['Most common table', top && top[1] ? `${top[0]} players` : '–'],
-        ['Bids hit exactly', pct(all.hits, all.bids)], ['Best winning score', all.best ?? '–'],
-        ['Two-deck games', pct(all.two, all.games)], ['Gen version games', pct(all.gen, all.games)]]);
-    body = `${s.importFailed ? '<div class="note">Some past games couldn’t be added. If this was only just set up, the game’s owner needs to publish the latest <code>firestore.rules</code> in Firebase.</div>' : ''}<h3>You</h3><p class="small mute">Everything played in this browser, whatever name you used. Only you can see it. Another device or browser counts separately.</p>${you}
-      <h3>By name</h3><p class="small mute">Everyone who opens this page can see this list. The same name counts as one player, whoever used it.</p>${table}
-      <h3>All games</h3>${games}`;
+    const rows = (names || []).slice().sort((a, b) => b.wins - a.wins || b.hits / b.rounds - a.hits / a.rounds || b.points / b.games - a.points / a.games);
+    const summary = !all ? failed : all.games ? tilesH([['Games played', all.games.toLocaleString()], ['Players', rows.length || '–'],
+      ['Rounds played', all.rounds.toLocaleString()], ['Hit rate', pct(all.hits, all.bids)]]) : '<p class="mute">No finished games yet.</p>';
+    const table = !names ? (all ? failed : '') : !rows.length ? ''
+      : `<div class="scroll name-stats"><table><tr><th>Player</th><th>Games</th><th>Won</th><th>Hit rate</th><th>Avg score</th></tr>
+        ${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.games)}</td><td>${esc(r.wins)}</td><td>${pct(r.hits, r.rounds)}</td><td>${Math.round(r.points / r.games)}</td></tr>`).join('')}</table></div>
+        <p class="small mute">Players are listed by the name they typed, and anyone who opens this page can see the list. The same name counts as one player.</p>`;
+    body = `${s.importFailed ? '<div class="note">Some past games couldn’t be added. If this was only just set up, the game’s owner needs to publish the latest <code>firestore.rules</code> in Firebase.</div>' : ''}<p class="small mute">Hit rate is how often a bid was made exactly.</p>
+      <h3>Personal</h3><p class="small mute">Your games in this browser, whatever name you used. Only you can see this. Another device or browser counts separately.</p>${personal}
+      <h3>Overall</h3><p class="small mute">Everyone who has finished a game.</p>${summary}${table}`;
   }
   // Folds out like "How to play"; the click handler opens it, because the figures load on demand.
   return `<details class="panel stats" ${M.panel === 'stats' ? 'open' : ''}><summary id="stats-summary" data-act="stats">Stats</summary>
@@ -391,9 +388,19 @@ function statsH() {
 // Add this browser's past games to the stats: once per visit when Stats is opened, and once
 // ever in the background, so friends' past games get counted even if they never open Stats.
 let importing = null;
+const importFlag = () => `v2:${M.uid}`; // v2: adds everyone at the table, not just yourself
 function importPast() {
-  importing ||= M.net.importPastGames().then(() => { store.set('judgement.imported', M.uid); return true; },
-    (e) => { console.warn('Past games weren’t added to the stats.', e); importing = null; return false; });
+  importing ||= (async () => {
+    try {
+      let saved = null; // games already added by this player from this browser
+      try { saved = JSON.parse(store.get('judgement.counted')); } catch { /* start again */ }
+      const r = await M.net.importPastGames(saved && saved.uid === M.uid && Array.isArray(saved.ids) ? saved.ids : [], store.get('judgement.imported') !== importFlag());
+      store.set('judgement.counted', JSON.stringify({ uid: M.uid, ids: r.done }));
+      if (r.failed) throw r.failed;
+      store.set('judgement.imported', importFlag());
+      return true;
+    } catch (e) { console.warn('Past games weren’t all added to the stats.', e); importing = null; return false; }
+  })();
   return importing;
 }
 async function openStats(force) {
@@ -550,8 +557,7 @@ function render() {
   const fin = M.view === 'online' && M.st && M.st.phase === 'over' ? M.st : null;
   if (fin && fin.gameId && (fin.players || []).includes(M.uid) && !M.recorded[fin.gameId]) {
     M.recorded[fin.gameId] = true;
-    setTimeout(() => M.net.recordGame(fin, tableModeOf(fin)).catch(() => {}), Math.random() * 1500); // already recorded: fine
-    M.net.recordMine(fin, tableModeOf(fin)).catch((e) => console.warn('Your result wasn’t saved to the stats.', e)); // your own result
+    setTimeout(() => M.net.recordGame(fin, tableModeOf(fin)).catch((e) => console.warn('This game wasn’t saved to the stats.', e)), Math.random() * 1500);
   }
   // Everyone at a table can send reactions: players and watchers alike.
   react.setAvailable(M.view === 'online' && !!M.st);
@@ -834,7 +840,7 @@ if (configured) {
       M.net = await import('./net.js');
       M.uid = await M.net.connect();
       M.netState = 'ready';
-      if (store.get('judgement.imported') !== M.uid) importPast();
+      if (store.get('judgement.imported') !== importFlag()) importPast();
     } catch (e) {
       console.error(e);
       M.netState = 'failed';

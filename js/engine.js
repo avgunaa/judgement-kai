@@ -273,9 +273,7 @@ export function gameSummary(st) {
  */
 export function oldGameId(code, st) {
   const text = st.hist.map((r) => [r.r, r.t, r.b.join(','), r.w.join(',')].join(':')).join('|');
-  let h = 0xcbf29ce484222325n; // 64-bit FNV-1a
-  for (let i = 0; i < text.length; i++) h = BigInt.asUintN(64, (h ^ BigInt(text.charCodeAt(i))) * 0x100000001b3n);
-  return `old-${code}-${h.toString(36)}`;
+  return `old-${code}-${hash(text)}`;
 }
 
 /** One player's result in a finished game, for their own stats and the stats by name. */
@@ -286,9 +284,26 @@ export function playerSummary(st, i) {
   };
 }
 
-/** Names that differ only in capitals or spacing count as the same name in the stats. */
-export const nameKey = (name) => 'n_' + encodeURIComponent(String(name).replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
-  .normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase());
+/** Short, fixed fingerprint of a text (64-bit FNV-1a), safe to use in a database path. */
+function hash(text) {
+  let h = 0xcbf29ce484222325n;
+  for (let i = 0; i < text.length; i++) h = BigInt.asUintN(64, (h ^ BigInt(text.charCodeAt(i))) * 0x100000001b3n);
+  return h.toString(36);
+}
+
+/** Id for a name in the stats. Names that differ only in capitals or spacing are the same name. */
+export const nameKey = (name) => 'n' + hash(String(name).normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase());
+
+/** Everyone's result in a finished game, each with its own id, for the stats by name. */
+export function seatResults(st) {
+  const seen = {};
+  return st.players.map((_, i) => {
+    const name = String(st.names[i] || '').trim(), key = nameKey(name);
+    seen[key] = (seen[key] || 0) + 1; // two people with the same name in one game both count
+    const { rounds, hits, won, score } = playerSummary(st, i);
+    return { id: `${st.gameId}_${key}${seen[key] > 1 ? `_${seen[key]}` : ''}`, game: st.gameId, name, key, rounds, hits, won, score };
+  }).filter((r) => r.name);
+}
 
 /** Indexes of the leader(s) by score. */
 export const leaders = (st) => {
