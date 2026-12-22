@@ -277,3 +277,9 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
   background: #0d2a1d; border: 1.5px solid var(--gold); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
 .panel.fb textarea { display: block; width: 100%; font: 16px/1.4 Figtree, sans-serif; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line);
   background: rgba(0, 0, 0, .28); color: var(--ink); resize: vertical; }
+
+.stats h3 { font: 800 17px/1.3 Figtree, sans-serif; margin: 22px 0 2px; }
+.stats h3 + p { margin: 0 0 8px; }
+.name-stats { max-height: 380px; overflow-y: auto; }
+.name-stats th, .name-stats td { padding: 6px 8px; }
+@media (max-width: 680px) { .name-stats table { font-size: 13px; } .name-stats th, .name-stats td { padding: 6px 5px; } .name-stats td:first-child { max-width: 110px; overflow: hidden; text-overflow: ellipsis; } }

@@ -106,7 +106,11 @@ If someone reloads the page, they get their seat back, as long as they use the s
 ## Feedback and stats
 
 - **Feedback:** players tap **💬 Send feedback** on the home screen, or at the end of a game, and type a message (adding a name is optional). Messages are saved in your Firestore database, and the site itself can't read them back. To read them, go to **Firebase console → Firestore Database → Data → `feedback`**. Each message shows its text, the optional name, whether it came from the home screen or a table, and the time.
-- **Stats:** **📊 Stats** on the home screen shows games played, rounds played, average and most common table size, how often bids are hit exactly, the best winning score, and the share of two-deck and Gen games. Each finished game is saved once as an anonymous record in `stats` (table size, decks, version, rounds, bids, bids hit, winning score and time; no names, table codes or player IDs). Only games finished after this feature was added are counted.
+- **Stats:** **📊 Stats** on the home screen has three parts. Only games that finish after this was added are counted.
+  - **You:** games, wins, bids hit exactly, average and best score for everything played in this browser, whatever name was used. It's saved in `players` under the random hidden ID Firebase gives each browser, and only that browser can read it. Another device, another browser, a private window or cleared site data starts a new record.
+  - **By name:** the same figures for each name, saved in `names`. Anyone who opens the page can see them. Capitals and extra spaces don't matter ("KP" and "kp" are one name), and two people using the same name share one line. To remove a name, delete its document in the Firebase console.
+  - **All games:** games and rounds played, table sizes, how often bids are hit, the best winning score, and the share of two-deck and Gen games. These records, in `stats`, hold no names, table codes or player IDs.
+  - A player's own result is saved by their own browser, so someone who closes the page before the game ends isn't counted in the first two parts.
 
 ## How it works
 

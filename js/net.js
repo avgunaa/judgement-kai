@@ -216,17 +216,71 @@ export function recordGame(st, mode) {
   return fs.setDoc(fs.doc(db, 'stats', st.gameId), { ...E.gameSummary(st), gen: mode === 'public' ? 1 : 0, at: fs.serverTimestamp() });
 }
 
-/** Totals for the stats page, worked out by Firestore (it doesn't download every game). */
-export async function loadStats() {
-  const games = fs.collection(db, 'stats');
-  const [totals, sizes, best] = await Promise.all([
-    fs.getAggregateFromServer(games, {
-      games: fs.count(), rounds: fs.sum('rounds'), seats: fs.sum('n'), bids: fs.sum('bids'), hits: fs.sum('hits'), two: fs.sum('two'), gen: fs.sum('gen'),
-    }),
-    Promise.all(Array.from({ length: 11 }, (_, k) => fs.getCountFromServer(fs.query(games, fs.where('n', '==', k + 2))).then((s) => [k + 2, s.data().count]))),
-    fs.getDocs(fs.query(games, fs.orderBy('win', 'desc'), fs.limit(1))),
+/**
+ * Record your own result in a finished game, once: privately under this browser's hidden id
+ * (players/{uid}/games), and added to the public running totals for the name you played as (names/).
+ * The public totals don't say which browser a name came from.
+ */
+export function recordMine(st, mode) {
+  const i = (st.players || []).indexOf(uid), name = String((st.names || [])[i] || '').trim();
+  if (i < 0 || !name || !st.gameId || st.phase !== 'over') return Promise.resolve();
+  const key = E.nameKey(name), r = E.playerSummary(st, i);
+  const mine = fs.doc(db, 'players', uid, 'games', st.gameId), total = fs.doc(db, 'names', key);
+  return fs.runTransaction(db, async (tx) => {
+    const done = await tx.get(mine), old = await tx.get(total);
+    if (done.exists()) return;
+    const t = old.exists() ? old.data() : { games: 0, wins: 0, rounds: 0, hits: 0, points: 0, best: r.score };
+    tx.set(mine, { ...r, name, key, decks: st.decks === 2 ? 2 : 1, gen: mode === 'public' ? 1 : 0, at: fs.serverTimestamp() });
+    tx.set(total, {
+      name, games: t.games + 1, wins: t.wins + r.won, rounds: t.rounds + r.rounds, hits: t.hits + r.hits,
+      points: t.points + r.score, best: Math.max(t.best, r.score), last: st.gameId, at: fs.serverTimestamp(),
+    });
+  });
+}
+
+// Totals worked out by Firestore, without downloading every record. Firestore limits how many
+// totals one request may hold, so each is its own request.
+async function totals(col, fields) {
+  const [games, ...sums] = await Promise.all([
+    fs.getCountFromServer(col).then((s) => s.data().count),
+    ...fields.map((f) => fs.getAggregateFromServer(col, { v: fs.sum(f) }).then((s) => s.data().v || 0)),
   ]);
-  return { ...totals.data(), sizes: Object.fromEntries(sizes), best: best.empty ? null : best.docs[0].data().win };
+  return { games, ...Object.fromEntries(fields.map((f, k) => [f, sums[k]])) };
+}
+
+async function allGames() {
+  const col = fs.collection(db, 'stats');
+  const [t, sizes, best] = await Promise.all([
+    totals(col, ['rounds', 'n', 'bids', 'hits', 'two', 'gen']),
+    Promise.all(Array.from({ length: 11 }, (_, k) => fs.getCountFromServer(fs.query(col, fs.where('n', '==', k + 2))).then((s) => [k + 2, s.data().count]))),
+    fs.getDocs(fs.query(col, fs.orderBy('win', 'desc'), fs.limit(1))),
+  ]);
+  return { ...t, sizes: Object.fromEntries(sizes), best: best.empty ? null : best.docs[0].data().win };
+}
+
+async function myGames() {
+  const col = fs.collection(db, 'players', uid, 'games');
+  const [t, best, recent] = await Promise.all([
+    totals(col, ['won', 'rounds', 'hits', 'score']),
+    fs.getDocs(fs.query(col, fs.orderBy('score', 'desc'), fs.limit(1))),
+    fs.getDocs(fs.query(col, fs.orderBy('at', 'desc'), fs.limit(50))),
+  ]);
+  const names = new Map(); // the names this browser has used lately, newest first
+  for (const d of recent.docs) if (!names.has(d.data().key)) names.set(d.data().key, d.data().name);
+  return { ...t, best: best.empty ? null : best.docs[0].data().score, names: [...names.values()] };
+}
+
+/** The 50 names with the most games. */
+async function byName() {
+  const s = await fs.getDocs(fs.query(fs.collection(db, 'names'), fs.orderBy('games', 'desc'), fs.limit(50)));
+  return s.docs.map((d) => d.data());
+}
+
+/** Everything on the stats page. A part that can't be loaded comes back as null. */
+export async function loadStats() {
+  const part = (p) => p.catch((e) => { console.error(e); return null; });
+  const [all, mine, names] = await Promise.all([part(allGames()), part(myGames()), part(byName())]);
+  return { all, mine, names };
 }
 
 export function watch(code, onState, onError) {

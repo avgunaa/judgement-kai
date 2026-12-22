@@ -267,6 +267,18 @@ export function gameSummary(st) {
   return { n: st.n, decks, two: decks === 2 ? 1 : 0, rounds, bids: st.n * rounds, hits, win: Math.max(...st.scores) };
 }
 
+/** One player's result in a finished game, for their own stats and the stats by name. */
+export function playerSummary(st, i) {
+  return {
+    n: st.n, rounds: st.hist.length, hits: st.hist.filter((r) => r.b[i] === r.w[i]).length,
+    won: leaders(st).includes(i) ? 1 : 0, score: st.scores[i],
+  };
+}
+
+/** Names that differ only in capitals or spacing count as the same name in the stats. */
+export const nameKey = (name) => 'n_' + encodeURIComponent(String(name).replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
+  .normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase());
+
 /** Indexes of the leader(s) by score. */
 export const leaders = (st) => {
   const top = Math.max(...st.scores);

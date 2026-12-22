@@ -9,6 +9,7 @@ export const EMOJIS = [
   '🤦', '🧨', '👋', // facepalm, matchstick (closest emoji: firecracker), wave
   '🙄', '😤', '🥲', '🫡', '🤫', '👀', '🤝', '🎉', '😈',
   '❤️', '😘', '😨', '🍿', '🥊', '😮', // heart, kiss, scared, popcorn, fight, surprise
+  '🫳', '🎯', '🤔', '🤞', '😴', '💪', // palm down, bullseye, thinking, fingers crossed, asleep, strong
 ];
 // Word reactions, by table type (chosen when the table is created). Edit these lists to change
 // them (keep each under 20 characters). They travel like emojis, so no Firebase changes are needed.

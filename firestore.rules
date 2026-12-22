@@ -10,8 +10,9 @@ service cloud.firestore {
       function after() { return request.resource.data; }
       function isPlayer() { return request.auth.uid in before().players; }
 
-      // Anyone signed in (players use anonymous sign-in) can look up a table by its code.
-      allow read: if signedIn();
+      // Anyone signed in (players use anonymous sign-in) can open a table if they know its code.
+      // "get" and not "read": nobody can list all the tables, which hold names and hidden ids.
+      allow get: if signedIn();
 
       // Creating a table: a lobby with yourself as host and only player.
       allow create: if signedIn()
@@ -93,6 +94,46 @@ service cloud.firestore {
       }
       allow read: if true;
       allow create: if request.auth != null && validGame(request.resource.data);
+    }
+
+    // Your own results: one private record per finished game, under your browser's hidden id.
+    // Only that browser can read them, and a record can't be changed once saved.
+    match /players/{uid}/games/{gameId} {
+      function validResult(d) {
+        return d.keys().hasOnly(['name', 'key', 'n', 'decks', 'gen', 'rounds', 'hits', 'won', 'score', 'at'])
+          && d.name is string && d.name.size() >= 1 && d.name.size() <= 16
+          && d.key is string && d.key.size() <= 300
+          && d.n is int && d.n >= 2 && d.n <= 12 && d.decks in [1, 2] && d.gen in [0, 1]
+          && d.rounds is int && d.rounds >= 1 && d.rounds <= 10
+          && d.hits is int && d.hits >= 0 && d.hits <= d.rounds
+          && d.won in [0, 1]
+          && d.score is int && d.score >= -1000 && d.score <= 1000
+          && d.at == request.time;
+      }
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid && validResult(request.resource.data);
+    }
+
+    // Running totals for each name. Anyone can read them. They only ever grow by exactly one game,
+    // matching a private record (above) that is saved for the first time in the same step.
+    match /names/{key} {
+      function record() { return /databases/$(database)/documents/players/$(request.auth.uid)/games/$(request.resource.data.last); }
+      function addsOneGame(was) {
+        let d = request.resource.data;
+        let r = getAfter(record()).data;
+        return !exists(record())
+          && d.keys().hasOnly(['name', 'games', 'wins', 'rounds', 'hits', 'points', 'best', 'last', 'at'])
+          && r.key == key && d.name == r.name
+          && d.games == was.games + 1 && d.wins == was.wins + r.won
+          && d.rounds == was.rounds + r.rounds && d.hits == was.hits + r.hits
+          && d.points == was.points + r.score
+          && d.best >= was.best && d.best >= r.score && (d.best == was.best || d.best == r.score)
+          && d.at == request.time;
+      }
+      allow read: if true;
+      allow create: if request.auth != null
+        && addsOneGame({'games': 0, 'wins': 0, 'rounds': 0, 'hits': 0, 'points': 0, 'best': -1000});
+      allow update: if request.auth != null && addsOneGame(resource.data);
     }
 
     // Feedback: anyone signed in can send it; nobody can read it through the site.

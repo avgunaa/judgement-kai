@@ -247,3 +247,13 @@ test('each game gets a fresh anonymous id, and an anonymous summary', () => {
   assert.deepEqual(E.gameSummary(done), { n: 3, decks: 1, two: 0, rounds: 2, bids: 6, hits: 3, win: 20 });
   assert.ok(!('names' in E.gameSummary(done)) && !('players' in E.gameSummary(done)));
 });
+
+test('player results and name matching for stats', () => {
+  const st = { n: 3, scores: [20, 20, -10], hist: [{ b: [1, 0, 1], w: [1, 0, 0] }, { b: [1, 1, 0], w: [1, 0, 1] }] };
+  assert.deepEqual(E.playerSummary(st, 0), { n: 3, rounds: 2, hits: 2, won: 1, score: 20 });
+  assert.deepEqual(E.playerSummary(st, 1), { n: 3, rounds: 2, hits: 1, won: 1, score: 20 }, 'a tie for first is a win for both');
+  assert.equal(E.playerSummary(st, 2).won, 0);
+  assert.equal(E.nameKey(' Kai  Pulla '), E.nameKey('kai pulla'));
+  assert.notEqual(E.nameKey('Ben'), E.nameKey('Benn'));
+  for (const n of ['a/b', '..', '🔥', '\ud83d', 'கை']) assert.match(E.nameKey(n), /^n_[^/]*$/);
+});
