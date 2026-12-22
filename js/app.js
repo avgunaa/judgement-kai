@@ -96,7 +96,7 @@ const modeSwitch = (mode, act) => `<div class="row deckrow"><span>Version</span>
   <div class="seg" role="group" aria-label="Version">
     <button type="button" data-act="${act}" data-v="private" class="${mode === 'public' ? '' : 'on'}" aria-pressed="${mode !== 'public'}">Tam</button>
     <button type="button" data-act="${act}" data-v="public" class="${mode === 'public' ? 'on' : ''}" aria-pressed="${mode === 'public'}">Gen</button></div>
-  <span class="small mute">${mode === 'public' ? 'Generic reactions and lofi music, for playing with anyone' : 'Your group’s reactions and playlist'}</span></div>`;
+  <span class="small mute">${mode === 'public' ? 'Generic reactions and music, for playing with anyone' : 'Creator’s reactions and playlist'}</span></div>`;
 
 // The 1 deck / 2 decks switch (lobby).
 // More than 8 players need two decks, so "1 deck" is unavailable then.
@@ -124,7 +124,7 @@ function lobbyH(st) {
       ? `<button class="btn ghost" data-act="ready" data-v="0" ${M.busy ? 'disabled' : ''}>✓ You’re ready · undo</button>`
       : `<button class="btn" data-act="ready" data-v="1" ${M.busy ? 'disabled' : ''}>I’m ready</button>`}
       <span class="small mute">${readyCount(st)} of ${n} ready</span></div>` : ''}
-    <p class="small mute" style="margin:0 0 10px">${tableModeOf(st) === 'public' ? '<b>Gen version</b>: generic reactions and lofi music.' : '<b>Tam version</b>: your group’s reactions and playlist.'}</p>
+    <p class="small mute" style="margin:0 0 10px">${tableModeOf(st) === 'public' ? '<b>Gen version</b>: generic reactions and music.' : '<b>Tam version</b>: creator’s reactions and playlist.'}</p>
     ${host ? deckSwitch(decks, 'decks', M.busy, n) : `<p class="small mute">Playing with ${decks === 2 ? '<b>2 decks</b> (104 cards)' : '1 deck'}.</p>`}
     ${host ? `<div class="row" style="margin-top:12px"><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="${maxR}" value="${Math.min(M.rounds || maxR, maxR)}" style="width:90px"><span class="small mute">up to ${maxR} with ${Math.max(n, 2)} players</span></div>
       <div class="row" style="margin-top:12px"><button class="btn" data-act="start" ${n < 2 || M.busy ? 'disabled' : ''}>Deal the first round</button>
