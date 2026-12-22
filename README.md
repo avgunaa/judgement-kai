@@ -91,9 +91,9 @@ When you sit down at a table, a YouTube Music playlist starts playing in a small
 
 **Host controls:** the person who starts a table is its host. In the lobby, the host can **Remove** anyone. During a game, **End game** (after a confirmation) sends everyone back to the lobby. After a game, **Back to lobby** reopens the table instead of Play again. In the lobby, new people can join, anyone can leave, and the host deals the next game. Only the host can do these things, and the Firebase rules enforce it. Someone who's removed becomes a watcher, and they can sit down again from the lobby if the host lets them stay.
 
-**Private or Public table:** when you start a table, choose **Private** or **Public**. This doesn't change who can join; anyone with the link can. It changes the extras:
-- **Private:** your group's word reactions (Sekar, Blitz, Cut, Douglas) and your YouTube Music playlist.
-- **Public:** only the generic words (Blitz, Cut), and a generic lofi stream (Lofi Girl's "lofi hip hop radio") instead of your playlist.
+**Tam or Gen version:** when you start a table, choose **Tam** (the default) or **Gen**. This doesn't change who can join; anyone with the link can. It changes the extras:
+- **Tam:** your group's word reactions (Sekar, Blitz, Cut, Douglas) and your YouTube Music playlist.
+- **Gen:** only the generic words (Blitz, Cut), and a generic lofi stream (Lofi Girl's "lofi hip hop radio") instead of your playlist.
 
 The table keeps its type through Play again and Back to lobby. To change what each type plays, edit `SOURCES` at the top of `js/music.js`.
 

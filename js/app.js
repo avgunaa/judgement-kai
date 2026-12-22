@@ -89,12 +89,13 @@ function inviteH() {
   <p class="small"><button class="btn ghost slim" data-act="home">Go to the home page instead</button></p>${RULES}`;
 }
 
-// Private / Public: which reactions and music the table gets (chosen when it's created).
+// Tam version ('private') / Gen version ('public'): which reactions and music the table gets,
+// chosen when it's created. Tam is the default.
 const tableModeOf = (st) => (st && st.mode === 'public' ? 'public' : 'private');
-const modeSwitch = (mode, act) => `<div class="row deckrow"><span>Table</span>
-  <div class="seg" role="group" aria-label="Table type">
-    <button type="button" data-act="${act}" data-v="private" class="${mode === 'public' ? '' : 'on'}" aria-pressed="${mode !== 'public'}">Private</button>
-    <button type="button" data-act="${act}" data-v="public" class="${mode === 'public' ? 'on' : ''}" aria-pressed="${mode === 'public'}">Public</button></div>
+const modeSwitch = (mode, act) => `<div class="row deckrow"><span>Version</span>
+  <div class="seg" role="group" aria-label="Version">
+    <button type="button" data-act="${act}" data-v="private" class="${mode === 'public' ? '' : 'on'}" aria-pressed="${mode !== 'public'}">Tam</button>
+    <button type="button" data-act="${act}" data-v="public" class="${mode === 'public' ? 'on' : ''}" aria-pressed="${mode === 'public'}">Gen</button></div>
   <span class="small mute">${mode === 'public' ? 'Generic reactions and lofi music, for playing with anyone' : 'Your group’s reactions and playlist'}</span></div>`;
 
 // The 1 deck / 2 decks switch (lobby).
@@ -123,7 +124,7 @@ function lobbyH(st) {
       ? `<button class="btn ghost" data-act="ready" data-v="0" ${M.busy ? 'disabled' : ''}>✓ You’re ready · undo</button>`
       : `<button class="btn" data-act="ready" data-v="1" ${M.busy ? 'disabled' : ''}>I’m ready</button>`}
       <span class="small mute">${readyCount(st)} of ${n} ready</span></div>` : ''}
-    <p class="small mute" style="margin:0 0 10px">${tableModeOf(st) === 'public' ? '<b>Public table</b>: generic reactions and lofi music.' : '<b>Private table</b>: your group’s reactions and playlist.'}</p>
+    <p class="small mute" style="margin:0 0 10px">${tableModeOf(st) === 'public' ? '<b>Gen version</b>: generic reactions and lofi music.' : '<b>Tam version</b>: your group’s reactions and playlist.'}</p>
     ${host ? deckSwitch(decks, 'decks', M.busy, n) : `<p class="small mute">Playing with ${decks === 2 ? '<b>2 decks</b> (104 cards)' : '1 deck'}.</p>`}
     ${host ? `<div class="row" style="margin-top:12px"><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="${maxR}" value="${Math.min(M.rounds || maxR, maxR)}" style="width:90px"><span class="small mute">up to ${maxR} with ${Math.max(n, 2)} players</span></div>
       <div class="row" style="margin-top:12px"><button class="btn" data-act="start" ${n < 2 || M.busy ? 'disabled' : ''}>Deal the first round</button>
