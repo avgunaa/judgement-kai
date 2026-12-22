@@ -93,7 +93,7 @@ When you sit down at a table, a YouTube Music playlist starts playing in a small
 
 **Tam or Gen version:** when you start a table, choose **Tam** (the default) or **Gen**. This doesn't change who can join; anyone with the link can. It changes the extras:
 - **Tam:** your group's word reactions (Sekar, Blitz, Cut, Douglas) and your YouTube Music playlist.
-- **Gen:** the words Sketch, Blitz, Cut and Aces (no Sekar or Douglas), and a generic lofi stream (Lofi Girl's "lofi hip hop radio") instead of your playlist.
+- **Gen:** the words Sketch, Blitz, Cut and Aces (no Sekar or Douglas), and a different YouTube Music playlist instead of yours.
 
 The table keeps its type through Play again and Back to lobby. To change what each type plays, edit `SOURCES` at the top of `js/music.js`.
 

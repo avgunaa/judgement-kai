@@ -3,13 +3,13 @@
 // Browsers may block sound that starts without a click, so a Play button appears if that happens.
 
 // What plays, by table type (chosen when the table is created):
-// - private: your group's YouTube Music playlist
+// - private (Tam version): your group's YouTube Music playlist
 //   (music.youtube.com/playlist?list=OLAK5uy_lFcm10yvi8qRycgNZCYYs8zRSVYamePy8)
-// - public: a generic lofi stream, Lofi Girl's "lofi hip hop radio - beats to relax/study to"
-//   (youtube.com/watch?v=jfKfPfyJRdk)
+// - public (Gen version): a YouTube Music playlist
+//   (music.youtube.com/playlist?list=RDCLAK5uy_kb7EBi6y3GrtJri4_ZH56Ms786DFEimbM)
 const SOURCES = {
   private: { list: 'OLAK5uy_lFcm10yvi8qRycgNZCYYs8zRSVYamePy8' },
-  public: { video: 'jfKfPfyJRdk' },
+  public: { list: 'RDCLAK5uy_kb7EBi6y3GrtJri4_ZH56Ms786DFEimbM' },
 };
 let mode = 'private';
 const VOLUME = 40;
