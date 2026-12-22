@@ -13,8 +13,8 @@ export const EMOJIS = [
 // Word reactions, by table type (chosen when the table is created). Edit these lists to change
 // them (keep each under 20 characters). They travel like emojis, so no Firebase changes are needed.
 export const WORDS_BY_MODE = {
-  private: ['Sekar', 'Blitz', 'Cut', 'Douglas'], // your group's own
-  public: ['Blitz', 'Cut'],
+  private: ['Sekar', 'Blitz', 'Cut', 'Douglas'], // Tam version: your group's own
+  public: ['Sketch', 'Blitz', 'Cut', 'Aces'], // Gen version
 };
 let WORDS = WORDS_BY_MODE.private;
 
