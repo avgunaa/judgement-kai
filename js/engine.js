@@ -267,6 +267,17 @@ export function gameSummary(st) {
   return { n: st.n, decks, two: decks === 2 ? 1 : 0, rounds, bids: st.n * rounds, hits, win: Math.max(...st.scores) };
 }
 
+/**
+ * An id for a finished game saved before games had their own ids. It's worked out from the
+ * table code and the bids and hands won, so every browser gets the same id for the same game.
+ */
+export function oldGameId(code, st) {
+  const text = st.hist.map((r) => [r.r, r.t, r.b.join(','), r.w.join(',')].join(':')).join('|');
+  let h = 0xcbf29ce484222325n; // 64-bit FNV-1a
+  for (let i = 0; i < text.length; i++) h = BigInt.asUintN(64, (h ^ BigInt(text.charCodeAt(i))) * 0x100000001b3n);
+  return `old-${code}-${h.toString(36)}`;
+}
+
 /** One player's result in a finished game, for their own stats and the stats by name. */
 export function playerSummary(st, i) {
   return {

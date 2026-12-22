@@ -238,6 +238,30 @@ export function recordMine(st, mode) {
   });
 }
 
+/**
+ * Add finished games that are still stored in tables this browser sat at but aren't in the stats
+ * yet: ones from before stats existed, or that ended after the player closed the page.
+ * A table only keeps its latest game. Safe to repeat: every record is saved once.
+ */
+export async function importPastGames() {
+  const mine = await fs.getDocs(fs.query(fs.collection(db, 'games'), fs.where('players', 'array-contains', uid)));
+  let failed = null;
+  for (const t of mine.docs) {
+    const d = t.data();
+    if (d.phase !== 'over' || !(d.hist || []).length) continue;
+    const st = { ...d, n: d.players.length, gameId: d.gameId || E.oldGameId(t.id, d) };
+    try {
+      if (!(await fs.getDoc(fs.doc(db, 'stats', st.gameId))).exists()) {
+        await recordGame(st, d.mode).catch(async (e) => { // another player's browser may have just added it
+          if (!(await fs.getDoc(fs.doc(db, 'stats', st.gameId))).exists()) throw e;
+        });
+      }
+      await recordMine(st, d.mode);
+    } catch (e) { failed = e; } // carry on with the other tables
+  }
+  if (failed) throw failed;
+}
+
 // Totals worked out by Firestore, without downloading every record. Firestore limits how many
 // totals one request may hold, so each is its own request.
 async function totals(col, fields) {

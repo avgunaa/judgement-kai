@@ -65,9 +65,8 @@ function homeH() {
   return `<div class="hero"><div><h1>Judgement</h1><p class="mute" style="margin:10px 0 0">Bid how many hands you’ll win, then win exactly that many. 2 to 8 players, or up to 12 with two decks.</p></div><div class="fan">${fan}</div></div>
   ${errH()}
   <section class="panel"><h2>Play online with friends</h2>${online}</section>
-  ${M.netState === 'ready' ? `<div class="row footlinks"><button class="btn ghost slim" data-act="stats" aria-expanded="${M.panel === 'stats'}">📊 Stats</button>
-    <button class="btn ghost slim" data-act="fb-open">💬 Send feedback</button></div>` : ''}
-  ${M.panel === 'stats' ? statsH() : ''}${RULES}`;
+  ${RULES}${M.netState === 'ready' ? `${statsH()}
+  <div class="row footlinks"><button class="btn ghost slim" data-act="fb-open">💬 Send feedback</button></div>` : ''}`;
 }
 
 /* ---------- invite link: straight to the table ---------- */
@@ -363,7 +362,8 @@ const tilesH = (tiles) => `<div class="stat-grid">${tiles.map(([k, v]) => `<div 
 function statsH() {
   const s = M.stats, failed = '<p>Couldn’t load this part. If stats were only just added, the game’s owner needs to publish the latest <code>firestore.rules</code> in Firebase.</p>';
   let body;
-  if (!s || s === 'loading') body = '<p class="mute">Counting games…</p>';
+  if (M.panel !== 'stats') body = '';
+  else if (!s || s === 'loading') body = '<p class="mute">Counting games…</p>';
   else {
     const { all, mine, names } = s;
     const you = !mine ? failed : !mine.games ? '<p class="mute">No finished games in this browser yet. Play one to the end and it shows up here.</p>'
@@ -375,23 +375,33 @@ function statsH() {
       : `<div class="scroll name-stats"><table><tr><th>Name</th><th>Games</th><th>Wins</th><th>Bids hit</th><th>Avg</th><th>Best</th></tr>
         ${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.games)}</td><td>${esc(r.wins)}</td><td>${pct(r.hits, r.rounds)}</td><td>${Math.round(r.points / r.games)}</td><td>${esc(r.best)}</td></tr>`).join('')}</table></div>`;
     const top = all && Object.entries(all.sizes || {}).sort((a, b) => b[1] - a[1])[0];
-    const games = !all ? failed : !all.games ? '<p class="mute">No finished games yet. Stats start counting from the next game that ends.</p>'
+    const games = !all ? failed : !all.games ? '<p class="mute">No finished games yet.</p>'
       : tilesH([['Games played', all.games.toLocaleString()], ['Rounds played', all.rounds.toLocaleString()],
         ['Average table', `${(all.n / all.games).toFixed(1)} players`], ['Most common table', top && top[1] ? `${top[0]} players` : '–'],
         ['Bids hit exactly', pct(all.hits, all.bids)], ['Best winning score', all.best ?? '–'],
         ['Two-deck games', pct(all.two, all.games)], ['Gen version games', pct(all.gen, all.games)]]);
-    body = `<h3>You</h3><p class="small mute">Everything played in this browser, whatever name you used. Only you can see it. Another device or browser counts separately.</p>${you}
+    body = `${s.importFailed ? '<div class="note">Some past games couldn’t be added. If this was only just set up, the game’s owner needs to publish the latest <code>firestore.rules</code> in Firebase.</div>' : ''}<h3>You</h3><p class="small mute">Everything played in this browser, whatever name you used. Only you can see it. Another device or browser counts separately.</p>${you}
       <h3>By name</h3><p class="small mute">Everyone who opens this page can see this list. The same name counts as one player, whoever used it.</p>${table}
       <h3>All games</h3>${games}`;
   }
-  return `<section class="panel stats" aria-live="polite"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Stats</h2>
-    <button class="btn ghost slim" data-act="stats-refresh">Refresh</button></div>${body}</section>`;
+  // Folds out like "How to play"; the click handler opens it, because the figures load on demand.
+  return `<details class="panel stats" ${M.panel === 'stats' ? 'open' : ''}><summary id="stats-summary" data-act="stats">Stats</summary>
+    <div aria-live="polite">${body}</div>${body && s !== 'loading' ? '<button class="btn ghost slim" data-act="stats-refresh">Refresh</button>' : ''}</details>`;
+}
+// Add this browser's past games to the stats: once per visit when Stats is opened, and once
+// ever in the background, so friends' past games get counted even if they never open Stats.
+let importing = null;
+function importPast() {
+  importing ||= M.net.importPastGames().then(() => { store.set('judgement.imported', M.uid); return true; },
+    (e) => { console.warn('Past games weren’t added to the stats.', e); importing = null; return false; });
+  return importing;
 }
 async function openStats(force) {
   if (!M.net) return;
   if (M.panel === 'stats' && !force) { M.panel = ''; render(); return; }
   M.panel = 'stats'; M.stats = 'loading'; render();
-  M.stats = await M.net.loadStats();
+  const added = await importPast();
+  M.stats = { ...(await M.net.loadStats()), importFailed: !added };
   render();
 }
 function feedbackH() {
@@ -753,7 +763,7 @@ $app.addEventListener('click', (e) => {
       return true;
     })); break; }
     case 'ready': { const v = b.dataset.v === '1'; guard(() => M.net.setReady(M.code, v)); break; }
-    case 'stats': openStats(false); break;
+    case 'stats': e.preventDefault(); openStats(false); break;
     case 'stats-refresh': openStats(true); break;
     case 'fb-open': Object.assign(M, { fbOpen: true, fbSent: false, err: '' }); render(); document.getElementById('fbtext')?.focus(); break;
     case 'fb-close': Object.assign(M, { fbOpen: false, err: '' }); render(); break;
@@ -824,6 +834,7 @@ if (configured) {
       M.net = await import('./net.js');
       M.uid = await M.net.connect();
       M.netState = 'ready';
+      if (store.get('judgement.imported') !== M.uid) importPast();
     } catch (e) {
       console.error(e);
       M.netState = 'failed';

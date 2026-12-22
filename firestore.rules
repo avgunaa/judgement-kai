@@ -13,6 +13,8 @@ service cloud.firestore {
       // Anyone signed in (players use anonymous sign-in) can open a table if they know its code.
       // "get" and not "read": nobody can list all the tables, which hold names and hidden ids.
       allow get: if signedIn();
+      // You can list only the tables you're seated at (used to add your past games to the stats).
+      allow list: if signedIn() && request.auth.uid in resource.data.players;
 
       // Creating a table: a lobby with yourself as host and only player.
       allow create: if signedIn()

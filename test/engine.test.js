@@ -257,3 +257,12 @@ test('player results and name matching for stats', () => {
   assert.notEqual(E.nameKey('Ben'), E.nameKey('Benn'));
   for (const n of ['a/b', '..', '🔥', '\ud83d', 'கை']) assert.match(E.nameKey(n), /^n_[^/]*$/);
 });
+
+test('games from before game ids get the same id in every browser', () => {
+  const g = { hist: [{ r: 1, t: 'C', b: [1, 0], w: [0, 1], d: [-10, -10] }] };
+  const same = { hist: [{ d: [-10, -10], w: [0, 1], b: [1, 0], t: 'C', r: 1 }] };
+  assert.equal(E.oldGameId('ABCD', g), E.oldGameId('ABCD', same));
+  assert.match(E.oldGameId('ABCD', g), /^old-ABCD-[0-9a-z]+$/);
+  assert.notEqual(E.oldGameId('ABCD', g), E.oldGameId('ABCE', g));
+  assert.notEqual(E.oldGameId('ABCD', g), E.oldGameId('ABCD', { hist: [{ r: 1, t: 'C', b: [1, 0], w: [1, 0] }] }));
+});
