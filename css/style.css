@@ -231,4 +231,8 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
 .tag.no { background: #f1a59b; color: #3a0d08; }
 .tag.wait { background: rgba(255, 255, 255, .14); color: var(--mute); }
 .seat .rm { margin-top: 2px; } .seat .rm .tag { margin-left: 0; }
-.rematch-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; font-weight: 600; }
+.rematch-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; max-width: 520px; margin: 12px auto 4px;
+  padding: 14px 18px; border-radius: 14px; border: 2px solid var(--gold); background: rgba(8, 24, 17, .85); box-shadow: 0 0 24px rgba(242, 193, 78, .25); font-weight: 600; }
+.rematch-row .rm-q { font: 400 26px/1.1 "DM Serif Display", Georgia, serif; }
+.rematch-row .seg button { min-height: 46px; min-width: 76px; font-size: 17px; }
+.rematch-row .small { flex-basis: 100%; text-align: center; }

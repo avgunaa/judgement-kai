@@ -238,7 +238,7 @@ function tableH(st, me, anchor, pass) {
   h += `<div class="table"><div class="felt"></div>${trump}<div class="centre"><span class="trump-name">Trump · ${E.SUIT_NAME[st.trump]}</span>${centre ? `<br>${centre}` : ''}</div>${played}${seats}</div>`;
 
   // Status and controls
-  let status = '', ctl = '';
+  let status = '', ctl = '', under = ''; // under: shown right below the status line
   if (st.phase === 'play' && st.undo) {
     // Someone asked to take their card back: play pauses until everyone agrees.
     const u = st.undo, card = cardName(u.c), agreed = `${u.yes.length} of ${n} agreed`;
@@ -296,7 +296,7 @@ function tableH(st, me, anchor, pass) {
       // Rematch? Everyone seated says yes or no; it shows under their name and in the lobby.
       if (M.view === 'online') {
         const mine = (st.rematch || {})[M.uid];
-        ctl += `<div class="rematch-row">${me >= 0 ? `<span>Rematch?</span>
+        under = `<div class="rematch-row">${me >= 0 ? `<span class="rm-q">Rematch?</span>
           <div class="seg" role="group" aria-label="Rematch">
             <button type="button" data-act="rematch" data-v="1" class="${mine === true ? 'on' : ''}" aria-pressed="${mine === true}" ${M.busy ? 'disabled' : ''}>Yes</button>
             <button type="button" data-act="rematch" data-v="0" class="${mine === false ? 'on' : ''}" aria-pressed="${mine === false}" ${M.busy ? 'disabled' : ''}>No</button></div>` : ''}
@@ -335,7 +335,7 @@ function tableH(st, me, anchor, pass) {
     ctl += `<p class="small mute" style="text-align:center">${esc(nm(st.undoNo.by))} said no to ${esc(nm(st.undoNo.p))}’s undo.</p>`;
   }
   if (M.view === 'online' && me < 0) status += ' <span class="small mute">· you’re watching</span>';
-  h += `<p class="status" aria-live="polite">${status}</p>${ctl}`;
+  h += `<p class="status" aria-live="polite">${status}</p>${under}${ctl}`;
 
   // Your hand
   if (me >= 0 && !pass && live) {
