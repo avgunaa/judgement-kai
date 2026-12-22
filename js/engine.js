@@ -248,6 +248,8 @@ export function playAgain(st, rng = cryptoRng, { shuffle = true } = {}) {
   const g = newGame(order.map((i) => st.players[i]), order.map((i) => st.names[i]), st.total, rng, st.decks || 1);
   g.seq = st.seq;
   Object.assign(st, g);
+  delete st.rematch; // the new game starts with a clean slate
+  delete st.ready;
   return true;
 }
 

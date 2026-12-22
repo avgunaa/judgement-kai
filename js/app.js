@@ -124,13 +124,18 @@ function lobbyH(st) {
     ${n < E.MAX_PLAYERS ? `<p class="small mute" style="margin-top:0">Want to play instead? Sit down before the host deals.</p>
     <div class="row"><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" aria-label="Your name" style="flex:1;max-width:240px">
       <button class="btn" data-act="sit" ${M.busy ? 'disabled' : ''}>Sit down and play</button></div>` : '<p class="small mute" style="margin:0">The table is full.</p>'}</section>` : ''}
-  <section class="panel"><h2>${n} at the table</h2><ul class="seatlist">${st.players.map((id, i) => `<li><span>${esc(st.names[i] || 'Player ' + (i + 1))}${id === M.uid ? ' (you)' : ''}${id === st.host ? ' <span class="tag">HOST</span>' : ''}</span>
+  <section class="panel"><h2>${n} at the table</h2><ul class="seatlist">${st.players.map((id, i) => `<li><span>${esc(st.names[i] || 'Player ' + (i + 1))}${id === M.uid ? ' (you)' : ''}${id === st.host ? ' <span class="tag">HOST</span>' : ''}
+        ${rematchTag((st.rematch || {})[id])}${readyTag((st.ready || {})[id])}</span>
       ${host && id !== st.host ? `<button class="btn ghost slim" data-act="kick" data-uid="${esc(id)}" ${M.busy ? 'disabled' : ''} aria-label="Remove ${esc(st.names[i] || 'player')}">Remove</button>` : ''}</li>`).join('')}</ul>
+    ${st.players.includes(M.uid) ? `<div class="row" style="margin:-4px 0 14px">${(st.ready || {})[M.uid]
+      ? `<button class="btn ghost" data-act="ready" data-v="0" ${M.busy ? 'disabled' : ''}>✓ You’re ready · undo</button>`
+      : `<button class="btn" data-act="ready" data-v="1" ${M.busy ? 'disabled' : ''}>I’m ready</button>`}
+      <span class="small mute">${readyCount(st)} of ${n} ready</span></div>` : ''}
     <p class="small mute" style="margin:0 0 10px">${tableModeOf(st) === 'public' ? '<b>Public table</b>: generic reactions and lofi music.' : '<b>Private table</b>: your group’s reactions and playlist.'}</p>
     ${host ? deckSwitch(decks, 'decks', M.busy) : `<p class="small mute">Playing with ${decks === 2 ? '<b>2 decks</b> (104 cards)' : '1 deck'}.</p>`}
     ${host ? `<div class="row" style="margin-top:12px"><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="${maxR}" value="${Math.min(M.rounds || maxR, maxR)}" style="width:90px"><span class="small mute">up to ${maxR} with ${Math.max(n, 2)} players</span></div>
       <div class="row" style="margin-top:12px"><button class="btn" data-act="start" ${n < 2 || M.busy ? 'disabled' : ''}>Deal the first round</button>
-      <span class="small mute">${n < 2 ? 'Waiting for at least one more player' : 'Seats go in joining order; the first dealer is picked at random'}</span></div>`
+      <span class="small mute">${n < 2 ? 'Waiting for at least one more player' : readyCount(st) < n ? `${readyCount(st)} of ${n} ready. You can deal anyway` : 'Everyone’s ready!'}</span></div>`
     : '<p class="mute">Waiting for the host to deal…</p>'}</section>${RULES}`;
 }
 
@@ -174,6 +179,16 @@ async function shareScore(useShareSheet) {
   render();
 }
 
+// ---- Rematch (after a game) and Ready (in the lobby) ----
+const rematchTag = (v) => (v === true ? ' <span class="tag ok">↻ Rematch</span>' : v === false ? ' <span class="tag no">✕ No rematch</span>' : '');
+const readyTag = (v) => (v ? ' <span class="tag ok">Ready</span>' : ' <span class="tag wait">Not ready</span>');
+const readyCount = (st) => st.players.filter((id) => (st.ready || {})[id]).length;
+function rematchSummary(st) {
+  const r = st.rematch || {}, yes = st.players.filter((id) => r[id] === true).length, no = st.players.filter((id) => r[id] === false).length;
+  const left = st.players.length - yes - no;
+  return `Rematch: ${yes} yes · ${no} no${left ? ` · ${left} still deciding` : ''}`;
+}
+
 const isHostHere = (st) => M.view === 'online' && !!st && st.host === M.uid;
 const cardName = (c) => esc(E.rankLabel(c)) + E.SYM[E.suit(c)];
 
@@ -210,7 +225,7 @@ function tableH(st, me, anchor, pass) {
     const meta = st.bids[i] >= 0 ? `Bid ${st.bids[i]} · Won ${st.won[i]}` : st.phase === 'bid' ? (st.turn === i ? 'Bidding…' : 'No bid yet') : '';
     return `<div class="seat ${live && st.turn === i ? 'on' : ''}" data-p="${i}" style="${pos(i, narrow ? 38 : 46, 45)}">
       <div class="nm">${crown(i)}<span class="nm-text" title="${esc(nm(i) + you(i))}">${esc(nm(i))}${esc(you(i))}</span>${st.dealer === i ? '<span class="tag" title="Dealer">D</span>' : ''}</div>
-      <div class="meta">${meta}</div><div class="sc">${score}</div>${hold ? `<div class="hold" style="--n:${cnt}">${hold}</div>` : ''}</div>`;
+      <div class="meta">${meta}</div><div class="sc">${score}</div>${st.phase === 'over' && M.view === 'online' && (st.rematch || {})[st.players[i]] !== undefined ? `<div class="rm">${rematchTag(st.rematch[st.players[i]])}</div>` : ''}${hold ? `<div class="hold" style="--n:${cnt}">${hold}</div>` : ''}</div>`;
   }).join('');
 
   // Cards on the table, each in front of the player who played it
@@ -278,6 +293,15 @@ function tableH(st, me, anchor, pass) {
       status = `👑 ${esc(w.join(' and '))} ${w.length > 1 ? 'tie' : 'wins'} with ${Math.max(...st.scores)} points`;
       // The game never restarts on its own: online, the host decides (Play again or Back to lobby).
       const hostIdx = M.view === 'online' ? (st.players || []).indexOf(st.host) : -1;
+      // Rematch? Everyone seated says yes or no; it shows under their name and in the lobby.
+      if (M.view === 'online') {
+        const mine = (st.rematch || {})[M.uid];
+        ctl += `<div class="rematch-row">${me >= 0 ? `<span>Rematch?</span>
+          <div class="seg" role="group" aria-label="Rematch">
+            <button type="button" data-act="rematch" data-v="1" class="${mine === true ? 'on' : ''}" aria-pressed="${mine === true}" ${M.busy ? 'disabled' : ''}>Yes</button>
+            <button type="button" data-act="rematch" data-v="0" class="${mine === false ? 'on' : ''}" aria-pressed="${mine === false}" ${M.busy ? 'disabled' : ''}>No</button></div>` : ''}
+          <span class="small mute">${rematchSummary(st)}</span></div>`;
+      }
       // Share the final scorecard to a group chat (everyone at the table, watchers too).
       ctl += `<div class="bids share-row">${canShare() ? `<button class="btn ghost" data-act="share">Share results</button>` : ''}
         <button class="btn ghost" data-act="copy-score">Copy scorecard</button></div>
@@ -570,6 +594,12 @@ $app.addEventListener('click', (e) => {
     case 'to-lobby': guard(() => M.net.backToLobby(M.code)); break;
     case 'share': shareScore(true); break;
     case 'copy-score': shareScore(false); break;
+    case 'rematch': { const v = b.dataset.v === '1'; guard(() => M.net.apply(M.code, (s) => {
+      if (s.phase !== 'over' || !s.players.includes(M.uid)) return false;
+      s.rematch = { ...(s.rematch || {}), [M.uid]: v };
+      return true;
+    })); break; }
+    case 'ready': { const v = b.dataset.v === '1'; guard(() => M.net.setReady(M.code, v)); break; }
     case 'copy': navigator.clipboard?.writeText(inviteLink()).then(() => { M.note = 'Link copied.'; render(); }, () => {}); break;
     case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length, M.st.decks === 2 ? 2 : 1))); break;
     case 'decks': { const v = Number(b.dataset.v); if (M.st && (M.st.decks || 1) !== v) guard(() => M.net.setDecks(M.code, v)); break; }

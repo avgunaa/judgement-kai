@@ -225,3 +225,10 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
 .share-row { margin-top: 14px; }
 .share-text { display: block; width: 100%; max-width: 420px; margin: 10px auto 0; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line);
   background: rgba(0, 0, 0, .28); color: var(--ink); font: 14px/1.5 Figtree, sans-serif; resize: none; }
+
+/* Rematch and Ready */
+.tag.ok { background: #8fd6a6; color: #0d2a19; }
+.tag.no { background: #f1a59b; color: #3a0d08; }
+.tag.wait { background: rgba(255, 255, 255, .14); color: var(--mute); }
+.seat .rm { margin-top: 2px; } .seat .rm .tag { margin-left: 0; }
+.rematch-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; font-weight: 600; }

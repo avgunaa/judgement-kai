@@ -106,7 +106,20 @@ export function leaveLobby(code) {
 
 // ---- Host controls ----
 // A lobby document: the seats and names only. Writing it with set() clears any game in progress.
-const lobbyDoc = (d, players, names) => ({ phase: 'lobby', host: d.host, players, names, decks: d.decks === 2 ? 2 : 1, mode: d.mode === 'public' ? 'public' : 'private', created: d.created || Date.now(), updated: Date.now() });
+// Only the entries of a per-player map (rematch, ready) for people still seated.
+const keepFor = (map, players) => Object.fromEntries(Object.entries(map || {}).filter(([id]) => players.includes(id)));
+// Rematch answers carry over from a finished game; "ready" starts fresh unless we're already in the lobby.
+const lobbyDoc = (d, players, names) => ({ phase: 'lobby', host: d.host, players, names, decks: d.decks === 2 ? 2 : 1, mode: d.mode === 'public' ? 'public' : 'private',
+  rematch: keepFor(d.rematch, players), ready: d.phase === 'lobby' ? keepFor(d.ready, players) : {}, created: d.created || Date.now(), updated: Date.now() });
+
+/** In the lobby: say you're ready to play (or not). */
+export function setReady(code, ready) {
+  return fs.runTransaction(db, async (tx) => {
+    const d = (await tx.get(ref(code))).data();
+    if (!d || d.phase !== 'lobby' || !d.players.includes(uid)) throw fail('illegal', 'You can only get ready in the lobby, at a seat.');
+    tx.update(ref(code), { ready: { ...keepFor(d.ready, d.players), [uid]: !!ready }, updated: Date.now() });
+  });
+}
 
 /** Host: end the game in progress (or reopen the table after one) and go back to the lobby with the same people. */
 export function backToLobby(code) {
