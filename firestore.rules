@@ -27,7 +27,8 @@ service cloud.firestore {
 
       allow update: if signedIn()
         && after().host == before().host
-        && after().players.size() <= 8
+        // 8 seats with one deck, 12 with two
+        && after().players.size() <= (after().get('decks', 1) == 2 ? 12 : 8)
         && (
           // Joining a lobby: add exactly yourself.
           (before().phase == 'lobby' && after().phase == 'lobby'

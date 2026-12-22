@@ -21,7 +21,9 @@ export const isRed = (s) => s === 'D' || s === 'H';
 export const sortHand = (a, b) => HAND_ORDER[suit(a)] - HAND_ORDER[suit(b)] || rank(b) - rank(a);
 
 export const MIN_PLAYERS = 2;
-export const MAX_PLAYERS = 8;
+export const MAX_PLAYERS = 12; // the most at any table (needs two decks)
+/** Seats available: 8 with one deck, 12 with two (104 cards). */
+export const maxPlayers = (decks = 1) => (decks === 2 ? 12 : 8);
 
 /** Number of rounds for n players: min(10, floor(cards / n)), with 52 cards per deck. */
 export const maxRounds = (n, decks = 1) => Math.min(10, Math.floor((52 * decks) / n));
@@ -69,8 +71,8 @@ export function deal(st, rng = cryptoRng) {
  */
 export function newGame(players, names, total, rng = cryptoRng, decks = 1) {
   const n = players.length;
-  if (n < MIN_PLAYERS || n > MAX_PLAYERS) throw new Error('Judgement needs 2 to 8 players');
   decks = decks === 2 ? 2 : 1;
+  if (n < MIN_PLAYERS || n > maxPlayers(decks)) throw new Error(`Judgement needs 2 to ${maxPlayers(decks)} players with ${decks} deck${decks === 2 ? 's' : ''}`);
   const st = {
     v: 2, n, decks, players: players.slice(), names: names.slice(),
     total: Math.max(1, Math.min(total || maxRounds(n, decks), maxRounds(n, decks))),

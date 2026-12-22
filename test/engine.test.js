@@ -220,3 +220,21 @@ test('two-deck random games keep every rule, for 2 to 8 players', () => {
     }
   }
 });
+
+test('two decks seat up to 12 players; one deck up to 8', () => {
+  assert.equal(E.maxPlayers(1), 8); assert.equal(E.maxPlayers(2), 12);
+  assert.deepEqual([9, 10, 11, 12].map((n) => E.maxRounds(n, 2)), [10, 10, 9, 8]);
+  assert.throws(() => E.newGame(ids(9), ids(9)), /2 to 8/);
+  for (const n of [9, 10, 11, 12]) {
+    let st = E.newGame(ids(n), ids(n), undefined, undefined, 2);
+    assert.equal(st.total, E.maxRounds(n, 2));
+    for (let g = 0; st.phase !== 'over' && g < 100000; g++) {
+      if (st.phase === 'bid') { const f = E.forbiddenBid(st); let b = Math.floor(Math.random() * (st.round + 1)); if (b === f) b = (b + 1) % (st.round + 1); assert.ok(E.bid(st, st.turn, b)); }
+      else if (st.phase === 'play') { const l = E.legalCards(st, st.turn); assert.ok(E.play(st, st.turn, l[Math.floor(Math.random() * l.length)])); }
+      else assert.ok(E.nextRound(st));
+    }
+    const last = st.hist[st.hist.length - 1];
+    assert.equal(last.w.reduce((a, b) => a + b), last.r);
+    assert.ok(st.total * n <= 104, 'never deals more than 104 cards');
+  }
+});

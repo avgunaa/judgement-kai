@@ -85,7 +85,8 @@ export function joinTable(code, name) {
       return 'seated';
     }
     if (d.phase !== 'lobby') return 'watching';
-    if (d.players.length >= E.MAX_PLAYERS) throw fail('full', 'That table is full: 8 players at most.');
+    const seats = E.maxPlayers(d.decks === 2 ? 2 : 1);
+    if (d.players.length >= seats) throw fail('full', `That table is full: ${seats} players at most${seats < E.MAX_PLAYERS ? ' with one deck' : ''}.`);
     tx.update(ref(code), { players: [...d.players, uid], names: [...d.names, name], updated: Date.now() });
     return 'seated';
   });
@@ -149,6 +150,7 @@ export function setDecks(code, decks) {
     const d = (await tx.get(ref(code))).data();
     if (!d || d.host !== uid) throw fail('illegal', 'Only the host can change the decks.');
     if (d.phase !== 'lobby') throw fail('illegal', 'Change the decks in the lobby, before dealing.');
+    if (d.players.length > E.maxPlayers(decks === 2 ? 2 : 1)) throw fail('illegal', `More than ${E.maxPlayers(1)} players need two decks.`);
     tx.update(ref(code), { decks: decks === 2 ? 2 : 1, updated: Date.now() });
   });
 }

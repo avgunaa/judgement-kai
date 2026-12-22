@@ -22,14 +22,14 @@ const M = {
 };
 
 /* ---------- small renderers ---------- */
-function cardH(c, { cls = '', act = false, style = '' } = {}) {
+function cardH(c, { cls = '', act = false, style = '', attrs = '' } = {}) {
   const s = E.suit(c);
   // One suit symbol per card: the big one in the middle. The corner shows just the rank.
   const inner = `<span class="ix">${esc(E.rankLabel(c))}</span><span class="pip">${E.SYM[s] || ''}</span>`;
   const k = `card${E.isRed(s) ? ' red' : ''} ${cls}`;
   return act
     ? `<button class="${k}" data-act="${act === true ? 'play' : act}" data-c="${esc(c)}" aria-label="${esc(E.rankLabel(c) + ' of ' + E.SUIT_NAME[s])}" style="${style}">${inner}</button>`
-    : `<div class="${k}" style="${style}">${inner}</div>`;
+    : `<div class="${k}" style="${style}" ${attrs}>${inner}</div>`;
 }
 const backH = (cls = '', style = '') => `<div class="card back ${cls}" style="${style}" aria-hidden="true"></div>`;
 
@@ -62,7 +62,7 @@ function homeH() {
       <button class="btn ghost" data-act="join" ${M.busy ? 'disabled' : ''}>Join</button>
       <button class="btn ghost" data-act="watch" ${M.busy ? 'disabled' : ''}>Watch</button></div>`;
   }
-  return `<div class="hero"><div><h1>Judgement</h1><p class="mute" style="margin:10px 0 0">Bid how many hands you’ll win, then win exactly that many. Two to eight players.</p></div><div class="fan">${fan}</div></div>
+  return `<div class="hero"><div><h1>Judgement</h1><p class="mute" style="margin:10px 0 0">Bid how many hands you’ll win, then win exactly that many. 2 to 8 players, or up to 12 with two decks.</p></div><div class="fan">${fan}</div></div>
   ${errH()}
   <section class="panel"><h2>Play online with friends</h2>${online}</section>${RULES}`;
 }
@@ -98,11 +98,12 @@ const modeSwitch = (mode, act) => `<div class="row deckrow"><span>Table</span>
   <span class="small mute">${mode === 'public' ? 'Generic reactions and lofi music, for playing with anyone' : 'Your group’s reactions and playlist'}</span></div>`;
 
 // The 1 deck / 2 decks switch (lobby).
-const deckSwitch = (decks, act, disabled = false) => `<div class="row deckrow"><span>Cards</span>
+// More than 8 players need two decks, so "1 deck" is unavailable then.
+const deckSwitch = (decks, act, disabled = false, players = 0) => `<div class="row deckrow"><span>Cards</span>
   <div class="seg" role="group" aria-label="Number of decks">
-    <button type="button" data-act="${act}" data-v="1" class="${decks === 2 ? '' : 'on'}" aria-pressed="${decks !== 2}" ${disabled ? 'disabled' : ''}>1 deck</button>
+    <button type="button" data-act="${act}" data-v="1" class="${decks === 2 ? '' : 'on'}" aria-pressed="${decks !== 2}" ${disabled || players > E.maxPlayers(1) ? 'disabled' : ''}>1 deck</button>
     <button type="button" data-act="${act}" data-v="2" class="${decks === 2 ? 'on' : ''}" aria-pressed="${decks === 2}" ${disabled ? 'disabled' : ''}>2 decks</button></div>
-  <span class="small mute">${decks === 2 ? '104 cards · if two identical cards tie for highest, the one played second wins' : '52 cards'}</span></div>`;
+  <span class="small mute">${players > E.maxPlayers(1) ? `More than ${E.maxPlayers(1)} players need two decks · ` : ''}${decks === 2 ? '104 cards, up to 12 players · if two identical cards tie for highest, the one played second wins' : '52 cards, up to 8 players'}</span></div>`;
 
 /* ---------- online lobby ---------- */
 function lobbyH(st) {
@@ -112,7 +113,7 @@ function lobbyH(st) {
   <section class="panel"><p style="margin-top:0">Friends join with code <b style="font-size:24px;letter-spacing:.12em">${esc(M.code)}</b> or this link:</p>
     <div class="row"><input readonly value="${esc(inviteLink())}" style="flex:1" aria-label="Invite link"><button class="btn ghost" data-act="copy">Copy link</button></div></section>
   ${!st.players.includes(M.uid) ? `<section class="panel"><h2>You’re watching</h2>
-    ${n < E.MAX_PLAYERS ? `<p class="small mute" style="margin-top:0">Want to play instead? Sit down before the host deals.</p>
+    ${n < E.maxPlayers(decks) ? `<p class="small mute" style="margin-top:0">Want to play instead? Sit down before the host deals.</p>
     <div class="row"><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" aria-label="Your name" style="flex:1;max-width:240px">
       <button class="btn" data-act="sit" ${M.busy ? 'disabled' : ''}>Sit down and play</button></div>` : '<p class="small mute" style="margin:0">The table is full.</p>'}</section>` : ''}
   <section class="panel"><h2>${n} at the table</h2><ul class="seatlist">${st.players.map((id, i) => `<li><span>${esc(st.names[i] || 'Player ' + (i + 1))}${id === M.uid ? ' (you)' : ''}${id === st.host ? ' <span class="tag">HOST</span>' : ''}
@@ -123,7 +124,7 @@ function lobbyH(st) {
       : `<button class="btn" data-act="ready" data-v="1" ${M.busy ? 'disabled' : ''}>I’m ready</button>`}
       <span class="small mute">${readyCount(st)} of ${n} ready</span></div>` : ''}
     <p class="small mute" style="margin:0 0 10px">${tableModeOf(st) === 'public' ? '<b>Public table</b>: generic reactions and lofi music.' : '<b>Private table</b>: your group’s reactions and playlist.'}</p>
-    ${host ? deckSwitch(decks, 'decks', M.busy) : `<p class="small mute">Playing with ${decks === 2 ? '<b>2 decks</b> (104 cards)' : '1 deck'}.</p>`}
+    ${host ? deckSwitch(decks, 'decks', M.busy, n) : `<p class="small mute">Playing with ${decks === 2 ? '<b>2 decks</b> (104 cards)' : '1 deck'}.</p>`}
     ${host ? `<div class="row" style="margin-top:12px"><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="${maxR}" value="${Math.min(M.rounds || maxR, maxR)}" style="width:90px"><span class="small mute">up to ${maxR} with ${Math.max(n, 2)} players</span></div>
       <div class="row" style="margin-top:12px"><button class="btn" data-act="start" ${n < 2 || M.busy ? 'disabled' : ''}>Deal the first round</button>
       <span class="small mute">${n < 2 ? 'Waiting for at least one more player' : readyCount(st) < n ? `${readyCount(st)} of ${n} ready. You can deal anyway` : 'Everyone’s ready!'}</span></div>`
@@ -187,6 +188,10 @@ const cardName = (c) => esc(E.rankLabel(c)) + E.SYM[E.suit(c)];
 function tableH(st, me, anchor) {
   const n = st.n, R = st.round, live = st.phase === 'bid' || st.phase === 'play', blind = E.isBlind(st);
   const narrow = window.innerWidth < 680; // keep side seats on screen on phones
+  // Big tables (9-12 players, two decks) use smaller seats and cards, spaced on wider rings.
+  const many = n > 8;
+  const seatR = narrow ? [many ? 41 : 38, many ? 46 : 45] : [46, 45];
+  const cardR = narrow ? [many ? 22 : 18, many ? 26 : 21] : [many ? 25 : 22, many ? 26 : 21];
   const nm = (i) => st.names[i] || 'Player ' + (i + 1);
   // When the game is over, the winner(s) get a crown.
   const winners = st.phase === 'over' ? E.leaders(st) : [];
@@ -209,12 +214,12 @@ function tableH(st, me, anchor) {
     let hold = '';
     if (blind && st.phase === 'bid') {
       // Blind round: you see everyone's card but your own. Nobody's card shows on the hand-over screen.
-      hold = me >= 0 && i !== me ? cardH(st.hands[i][0], { cls: 'sm' }) : backH('sm', 'width:38px;height:54px');
+      hold = me >= 0 && i !== me ? cardH(st.hands[i][0], { cls: 'sm' }) : backH('sm blindback');
     } else if (live && cnt && i !== me) {
       hold = Array.from({ length: cnt }, () => backH('sm')).join(''); // every card, overlapping more as the hand grows
     }
     const meta = st.bids[i] >= 0 ? `Bid ${st.bids[i]} · Won ${st.won[i]}` : st.phase === 'bid' ? (st.turn === i ? 'Bidding…' : 'No bid yet') : '';
-    return `<div class="seat ${live && st.turn === i ? 'on' : ''}" data-p="${i}" style="${pos(i, narrow ? 38 : 46, 45)}">
+    return `<div class="seat ${live && st.turn === i ? 'on' : ''}" data-p="${i}" style="${pos(i, seatR[0], seatR[1])}">
       <div class="nm">${crown(i)}<span class="nm-text" title="${esc(nm(i) + you(i))}">${esc(nm(i))}${esc(you(i))}</span>${st.dealer === i ? '<span class="tag" title="Dealer">D</span>' : ''}</div>
       <div class="meta">${meta}</div><div class="sc">${score}</div>${st.phase === 'over' && M.view === 'online' && (st.rematch || {})[st.players[i]] !== undefined ? `<div class="rm">${rematchTag(st.rematch[st.players[i]])}</div>` : ''}${hold ? `<div class="hold" style="--n:${cnt}">${hold}</div>` : ''}</div>`;
   }).join('');
@@ -222,11 +227,11 @@ function tableH(st, me, anchor) {
   // Cards on the table, each in front of the player who played it
   const shown = st.trick.length ? st.trick : st.last ? st.last.cards : [];
   const winner = !st.trick.length && st.last ? st.last.w : -1;
-  const played = shown.map((t) => cardH(t.c, { cls: 'played' + (t.p === winner ? ' win' : ''), style: pos(t.p, narrow ? 18 : 22, 21) })).join('');
+  const played = shown.map((t) => cardH(t.c, { cls: 'played' + (t.p === winner ? ' win' : ''), style: pos(t.p, cardR[0], cardR[1]), attrs: `data-p="${t.p}"` })).join('');
   const sum = st.bids.filter((b) => b >= 0).reduce((a, b) => a + b, 0);
   const centre = winner >= 0 ? `${esc(nm(winner))} took the hand` : st.phase === 'bid' ? `Bids ${sum} of ${R}` : st.trick.length ? `Lead: ${E.SYM[E.suit(st.trick[0].c)]}` : '';
   const trump = `<div class="trump-mark ${E.isRed(st.trump) ? 'red' : ''}" role="img" aria-label="Trump: ${E.SUIT_NAME[st.trump]}">${E.SYM[st.trump]}\uFE0E</div>`;
-  h += `<div class="table"><div class="felt"></div>${trump}<div class="centre"><span class="trump-name">Trump · ${E.SUIT_NAME[st.trump]}</span>${centre ? `<br>${centre}` : ''}</div>${played}${seats}</div>`;
+  h += `<div class="table${many ? ' many' : ''}" style="--n:${n}" data-n="${n}" data-anchor="${anchor}"><div class="felt"></div>${trump}<div class="centre"><span class="trump-name">Trump · ${E.SUIT_NAME[st.trump]}</span>${centre ? `<br>${centre}` : ''}</div>${played}${seats}</div>`;
 
   // Status and controls
   let status = '', ctl = '', under = ''; // under: shown right below the status line
@@ -347,6 +352,97 @@ function tableH(st, me, anchor) {
   return h + RULES;
 }
 
+/* ---------- table layout ---------- */
+// Seats and table cards are placed in pixels after each redraw, from the real size of the table,
+// so nothing overlaps whatever the screen, the number of players or the length of names:
+// 1. seats go round the edge; the table grows taller (and seats narrower) until no two touch;
+// 2. each player's card spot slides toward their seat as far as it can without touching any seat;
+//    if card spots would still collide with each other or the centre text, the cards get smaller.
+// Card spots are worked out for every seat, so cards don't move as more are played.
+let layoutCache = null;
+function layoutTable() {
+  const table = document.querySelector('.table');
+  if (!table) return;
+  const seats = [...table.querySelectorAll('.seat')];
+  if (!seats.length) return;
+  const n = Number(table.dataset.n) || seats.length;
+  const anchor = Number(table.dataset.anchor) || 0;
+  const cards = [...table.querySelectorAll('.played')];
+  const centre = table.querySelector('.centre');
+  for (const s of seats) s.style.width = '';
+  if (centre) centre.hidden = false;
+  table.parentElement.querySelector('.table-caption')?.remove();
+  table.style.height = ''; table.style.aspectRatio = '';
+  const W = table.clientWidth, H0 = table.clientHeight, cssW = seats[0].offsetWidth;
+  const cw0 = cards.length ? cards[0].offsetWidth : 60, ch0 = cards.length ? cards[0].offsetHeight : 86;
+  const cW = centre ? centre.offsetWidth : 0, cH = centre ? centre.offsetHeight : 0;
+  const seatH0 = Math.max(...seats.map((s) => s.offsetHeight));
+  const angle = (p) => ((90 + ((p - anchor + n) % n) * 360 / n) * Math.PI) / 180;
+  const box = (c, w, h, g = 0) => ({ l: c.x - w / 2 - g, r: c.x + w / 2 + g, t: c.y - h / 2 - g, b: c.y + h / 2 + g });
+  const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+  const anyHit = (xs) => xs.some((a, i) => xs.some((b, j) => j > i && hit(a, b)));
+  const maxH = Math.round(W * (n > 8 && W < 500 ? 2 : 1.7)); // big tables on phones may be tall
+
+  // Same table, same sizes as last time? Reuse that layout.
+  const key = [W, H0, n, anchor, cssW, seatH0, cw0, ch0, cW, cH].join(',');
+  let pick = layoutCache && layoutCache.key === key ? layoutCache.pick : null;
+
+  if (!pick) {
+    const setWidth = (w) => { for (const s of seats) s.style.width = w === cssW ? '' : `${w}px`; };
+    const place = (H, sw, sh) => Array.from({ length: n }, (_, p) => { const a = angle(p); return { x: W / 2 + (W / 2 - sw / 2 - 2) * Math.cos(a), y: H / 2 + (H / 2 - sh / 2 - 2) * Math.sin(a) }; });
+    // The shortest table where no two seats touch, for seats of this size.
+    const seatHeight = (sw, sh) => { for (let H = H0; H < maxH; H += 12) if (!anyHit(place(H, sw, sh).map((c) => box(c, sw, sh, 3)))) return H; return null; };
+    // One card spot per seat, slid toward its seat as far as it goes without touching a seat;
+    // spots must not touch each other (or the centre text, if it stays in the middle).
+    const fit = (H, sw, sh, scale, useCentre) => {
+      const S = place(H, sw, sh), seatBoxes = S.map((c) => box(c, sw, sh, 4));
+      const cb = useCentre && centre ? box({ x: W / 2, y: H / 2 }, cW, cH, 2) : null;
+      const ax = W / 2 - sw / 2 - 2, ay = H / 2 - sh / 2 - 2, cw = cw0 * scale, ch = ch0 * scale;
+      for (let t = 0.96; t >= 0.2; t -= 0.02) {
+        const P = Array.from({ length: n }, (_, p) => { const a = angle(p); return { x: W / 2 + t * ax * Math.cos(a), y: H / 2 + t * ay * Math.sin(a) }; });
+        const B = P.map((c) => box(c, cw, ch, 2));
+        if (B.some((a) => seatBoxes.some((s) => hit(a, s)))) continue;
+        return !anyHit(B) && !(cb && B.some((a) => hit(a, cb))) ? { S, P, scale, H, sw, centre: useCentre } : null;
+      }
+      return null;
+    };
+    // Preference: full-size seats with the centre text in place; then narrower seats; then the centre
+    // text moved below the table; then smaller cards. Within each, the shortest table that works.
+    const widths = [...new Set([cssW, cssW - 8, cssW - 16].map((w) => Math.max(56, w)))];
+    search:
+    for (const useCentre of [true, false]) {
+      for (const w of widths) {
+        setWidth(w);
+        const sw = Math.max(...seats.map((s) => s.offsetWidth)), sh = Math.max(...seats.map((s) => s.offsetHeight));
+        const Hs = seatHeight(sw, sh);
+        if (Hs === null) continue;
+        if (!cards.length) { pick = { S: place(Hs, sw, sh), P: null, scale: 1, H: Hs, sw, centre: true }; break search; }
+        for (let h = Hs; h <= maxH; h += 12) for (const scale of [1, 0.9, 0.8, 0.7]) if ((pick = fit(h, sw, sh, scale, useCentre))) break search;
+      }
+    }
+    if (!pick) { // last resort: narrowest seats, tallest table, smallest cards
+      const w = widths[widths.length - 1]; setWidth(w);
+      const sw = Math.max(...seats.map((s) => s.offsetWidth)), sh = Math.max(...seats.map((s) => s.offsetHeight));
+      for (const scale of [0.62, 0.55]) if (!pick) pick = fit(maxH, sw, sh, scale, false);
+      if (!pick) pick = { S: place(maxH, sw, sh), P: null, scale: 0.55, H: maxH, sw, centre: false };
+    }
+    layoutCache = { key, pick };
+  }
+
+  for (const s of seats) s.style.width = pick.sw === cssW ? '' : `${pick.sw}px`;
+  table.style.aspectRatio = 'auto';
+  table.style.height = `${pick.H}px`;
+  for (const s of seats) { const q = pick.S[+s.dataset.p]; s.style.left = `${q.x}px`; s.style.top = `${q.y}px`; }
+  if (pick.P) for (const c of cards) { const q = pick.P[+c.dataset.p]; c.style.left = `${q.x}px`; c.style.top = `${q.y}px`; c.style.setProperty('--s', pick.scale); }
+  if (centre && !pick.centre) { // no room in the middle: show its text just below the table instead
+    centre.hidden = true;
+    const cap = document.createElement('p');
+    cap.className = 'table-caption';
+    cap.innerHTML = centre.innerHTML.replace(/<br\s*\/?>/g, ' · ');
+    table.after(cap);
+  }
+}
+
 /* ---------- render ---------- */
 function render() {
   countdown();
@@ -363,6 +459,7 @@ function render() {
     h = tableH(M.st, me, Math.max(me, 0));
   }
   $app.innerHTML = h;
+  layoutTable(); // fit seats and table cards to this screen before anything measures them
   // Reactions and music follow the table's type, once we know it.
   if (M.view === 'online' && M.st) {
     react.setMode(tableModeOf(M.st));
@@ -607,7 +704,13 @@ $app.addEventListener('click', (e) => {
 });
 
 let wasNarrow = window.innerWidth < 680;
-window.addEventListener('resize', () => { const n = window.innerWidth < 680; if (n !== wasNarrow) { wasNarrow = n; render(); } });
+window.addEventListener('resize', () => {
+  const n = window.innerWidth < 680;
+  if (n !== wasNarrow) { wasNarrow = n; render(); return; }
+  cancelAnimationFrame(layoutFrame);
+  layoutFrame = requestAnimationFrame(layoutTable);
+});
+let layoutFrame = 0;
 
 // Reactions go through Firebase so everyone at the table sees them.
 react.init((kind, v) => {

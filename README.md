@@ -1,6 +1,6 @@
 # Judgement
 
-A card game for 2 to 8 friends. Each round you bid how many hands you'll win, then try to win exactly that many.
+A card game for 2 to 8 friends, or up to 12 with two decks. Each round you bid how many hands you'll win, then try to win exactly that many.
 
 You play in the browser. Friends join your table with a link or a four-letter code. Firebase keeps the shared table in sync, and GitHub Pages hosts the site for free. There's no server for you to run.
 
@@ -12,7 +12,7 @@ You play in the browser. Friends join your table with a link or a four-letter co
 - **Bidding:** bidding starts with the player left of the dealer. Each player bids 0 to R. From round 2 on, the dealer bids last and can't make the total equal R. You can change your bid until the next player bids (the dealer can't, as the last to bid).
 - **Playing:** the first bidder leads the first hand. If you have the led suit, you must play it. If you don't, play any card, and a trump card cuts. The highest trump wins the hand. If no trump was played, the highest card of the led suit wins (ace is high). The winner leads the next hand.
 - **Undo:** right after playing a card, you can ask to take it back. Play pauses until every other player agrees, and one "No" keeps the card on the table. Once the next card is played it's too late, so the player who completes a hand can't undo.
-- **Two decks:** the host can switch between **1 deck** and **2 decks** in the lobby. With two decks (104 cards) there are min(10, ⌊104 ÷ players⌋) rounds, which is 10 for any table of 2 to 8. Everything else is the same, except for one tie rule: if two identical cards tie for the highest in a hand (say, both A♠), the one played second wins.
+- **Two decks:** the host can switch between **1 deck** and **2 decks** in the lobby. Two decks (104 cards) also seat up to **12 players**, with min(10, ⌊104 ÷ players⌋) rounds: 10 for up to 10 players, 9 for 11, and 8 for 12. With more than 8 players seated, the table must use two decks. Everything else is the same, except for one tie rule: if two identical cards tie for the highest in a hand (say, both A♠), the one played second wins.
 - **Scoring:** if you win exactly your bid B, you score 10 × B (a bid of 0 made scores 5). If you miss, you lose 10 points for each hand you're off by. The highest total at the end wins. **Play again** shuffles everyone into new seats, so you sit next to someone new.
 
 ## Set it up (about 15 minutes)
