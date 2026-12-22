@@ -1,6 +1,6 @@
 // Judgement rules engine.
 // Pure functions over a plain JSON game state, so the same code runs in the
-// browser, in the one-device mode, inside a Firestore transaction and in tests.
+// browser, inside a Firestore transaction and in tests.
 //
 // Cards are strings: rank (2-14, where 11=J 12=Q 13=K 14=A) followed by a suit
 // letter, e.g. "14S" is the ace of spades and "10H" the ten of hearts.

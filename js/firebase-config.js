@@ -2,8 +2,7 @@
 // These values are not secret: they only identify your project. What protects
 // your data is the security rules in firestore.rules.
 //
-// Until you fill this in, the online buttons stay off and only the
-// one-device mode works.
+// Until you fill this in, the game can't start tables.
 export const firebaseConfig = {
   apiKey: "AIzaSyBwt9QUtKM-MmhbMqxEVI3obyvigpXW1Gs",
   authDomain: "judgement-kai.firebaseapp.com",

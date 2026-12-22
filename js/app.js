@@ -1,4 +1,4 @@
-// Judgement UI: home screen, online lobby, the table, and one-device mode.
+// Judgement UI: home screen, invite screen, online lobby and the table.
 import * as E from './engine.js';
 import { firebaseConfig } from './firebase-config.js';
 import * as music from './music.js';
@@ -14,11 +14,11 @@ const store = {
 const configured = !!(firebaseConfig && firebaseConfig.apiKey && !/^PASTE/.test(firebaseConfig.apiKey));
 
 const M = {
-  view: 'home', // home | online | local
+  view: 'home', // home | invite | online
   net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
   uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
   code: null, st: null, snap: null, optimistic: null, unsub: null, unsubR: null, pre: null, inviteInfo: null, watching: false, rounds: 0,
-  shareText: '', lnames: ['', ''], lrounds: 0, ldecks: 1, lmode: 'private', newMode: 'private', reveal: -1,
+  shareText: '', newMode: 'private',
 };
 
 /* ---------- small renderers ---------- */
@@ -62,18 +62,9 @@ function homeH() {
       <button class="btn ghost" data-act="join" ${M.busy ? 'disabled' : ''}>Join</button>
       <button class="btn ghost" data-act="watch" ${M.busy ? 'disabled' : ''}>Watch</button></div>`;
   }
-  const maxL = E.maxRounds(M.lnames.length, M.ldecks);
   return `<div class="hero"><div><h1>Judgement</h1><p class="mute" style="margin:10px 0 0">Bid how many hands you’ll win, then win exactly that many. Two to eight players.</p></div><div class="fan">${fan}</div></div>
   ${errH()}
-  <section class="panel"><h2>Play online with friends</h2>${online}</section>
-  <section class="panel"><h2>Pass one device around</h2><p class="small mute">Each player’s cards stay hidden until they tap to see them.</p>
-    ${M.lnames.map((v, i) => `<div class="row" style="margin-top:8px"><input class="lname" data-i="${i}" value="${esc(v)}" placeholder="Player ${i + 1}" maxlength="16" style="flex:1" aria-label="Player ${i + 1} name">
-      <button class="btn ghost" data-act="ldel" data-i="${i}" ${M.lnames.length <= 2 ? 'disabled' : ''} aria-label="Remove player ${i + 1}">✕</button></div>`).join('')}
-    <div style="margin-top:12px">${modeSwitch(M.lmode, 'lmode')}</div>
-    <div style="margin-top:12px">${deckSwitch(M.ldecks, 'ldecks')}</div>
-    <div class="row" style="margin-top:12px"><label for="lrounds">Rounds</label><input id="lrounds" type="number" min="1" max="${maxL}" value="${Math.min(M.lrounds || maxL, maxL)}" style="width:90px"><span class="small mute">up to ${maxL}</span></div>
-    <div class="row" style="margin-top:12px"><button class="btn ghost" data-act="ladd" ${M.lnames.length >= E.MAX_PLAYERS ? 'disabled' : ''}>Add player</button><button class="btn" data-act="lstart">Deal</button></div>
-  </section>${RULES}`;
+  <section class="panel"><h2>Play online with friends</h2>${online}</section>${RULES}`;
 }
 
 /* ---------- invite link: straight to the table ---------- */
@@ -106,7 +97,7 @@ const modeSwitch = (mode, act) => `<div class="row deckrow"><span>Table</span>
     <button type="button" data-act="${act}" data-v="public" class="${mode === 'public' ? 'on' : ''}" aria-pressed="${mode === 'public'}">Public</button></div>
   <span class="small mute">${mode === 'public' ? 'Generic reactions and lofi music, for playing with anyone' : 'Your group’s reactions and playlist'}</span></div>`;
 
-// The 1 deck / 2 decks switch (lobby and one-device setup).
+// The 1 deck / 2 decks switch (lobby).
 const deckSwitch = (decks, act, disabled = false) => `<div class="row deckrow"><span>Cards</span>
   <div class="seg" role="group" aria-label="Number of decks">
     <button type="button" data-act="${act}" data-v="1" class="${decks === 2 ? '' : 'on'}" aria-pressed="${decks !== 2}" ${disabled ? 'disabled' : ''}>1 deck</button>
@@ -193,7 +184,7 @@ const isHostHere = (st) => M.view === 'online' && !!st && st.host === M.uid;
 const cardName = (c) => esc(E.rankLabel(c)) + E.SYM[E.suit(c)];
 
 // me: whose cards this screen may show (-1 for nobody). anchor: who sits at the bottom.
-function tableH(st, me, anchor, pass) {
+function tableH(st, me, anchor) {
   const n = st.n, R = st.round, live = st.phase === 'bid' || st.phase === 'play', blind = E.isBlind(st);
   const narrow = window.innerWidth < 680; // keep side seats on screen on phones
   const nm = (i) => st.names[i] || 'Player ' + (i + 1);
@@ -242,10 +233,7 @@ function tableH(st, me, anchor, pass) {
   if (st.phase === 'play' && st.undo) {
     // Someone asked to take their card back: play pauses until everyone agrees.
     const u = st.undo, card = cardName(u.c), agreed = `${u.yes.length} of ${n} agreed`;
-    if (M.view === 'local') {
-      status = `${esc(nm(u.p))} wants to take back their ${card}`;
-      ctl = `<div class="bids"><button class="btn" data-act="undo-all">Everyone agrees: take it back</button><button class="btn ghost" data-act="undo-no-local">No</button></div>`;
-    } else if (me === u.p) {
+    if (me === u.p) {
       status = `Asking to take back your ${card}… <span class="small mute">· ${agreed}</span>`;
       ctl = `<div class="bids"><button class="btn ghost slim" data-act="undo-cancel">Never mind</button></div>`;
     } else if (me >= 0 && !u.yes.includes(me)) {
@@ -255,9 +243,6 @@ function tableH(st, me, anchor, pass) {
     } else {
       status = `Waiting for everyone to agree to ${esc(nm(u.p))}’s undo <span class="small mute">· ${agreed}</span>`;
     }
-  } else if (pass) {
-    status = `Hand the device to ${esc(nm(st.turn))}`;
-    ctl = `<div class="bids"><button class="btn" data-act="reveal">I’m ${esc(nm(st.turn))}, show my ${blind ? 'table' : 'cards'}</button></div>`;
   } else if (st.phase === 'bid') {
     status = st.turn === me ? 'Your bid' : `Waiting for ${esc(nm(st.turn))} to bid`;
     if (blind && st.turn === me) status += ' <span class="small mute">· you can’t see your own card</span>';
@@ -283,7 +268,7 @@ function tableH(st, me, anchor, pass) {
     const last = st.hist[st.hist.length - 1];
     ctl = `<section class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Round ${last.r} results</h2>${balanceH(last.b, last.r)}</div><div class="scroll"><table><tr><th>Player</th><th>Bid</th><th>Won</th><th>Points</th><th>Total</th></tr>
       ${last.d.map((d, i) => `<tr><td>${crown(i)}${esc(nm(i))}</td><td>${last.b[i]}</td><td>${last.w[i]}</td><td class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</td><td>${st.scores[i]}</td></tr>`).join('')}</table></div>`;
-    const canAct = M.view === 'local' || me >= 0;
+    const canAct = me >= 0;
     if (st.phase === 'done') {
       status = (last.r === 1 ? 'Everyone’s card is turned over · ' : '') + `Round ${R + 1} in <b class="cdn">${cdLeft}</b>…`;
       ctl += `<div class="bids cd-row"><span class="cd">Round ${R + 1} in <b class="cdn">${cdLeft}</b>… <span class="mute">${esc(nm((st.dealer + 1) % n))} deals</span></span>
@@ -307,7 +292,7 @@ function tableH(st, me, anchor, pass) {
         <button class="btn ghost" data-act="copy-score">Copy scorecard</button></div>
         ${M.shareText ? `<textarea class="share-text" readonly rows="${M.shareText.split('\n').length}" aria-label="Scorecard">${esc(M.shareText)}</textarea>
           <p class="small mute" style="text-align:center">Couldn’t copy automatically: select the text above and copy it.</p>` : ''}`;
-      ctl += M.view === 'local' || isHostHere(st)
+      ctl += isHostHere(st)
         ? `<div class="bids"><button class="btn" data-act="again" ${M.busy ? 'disabled' : ''}>Play again</button>
         ${isHostHere(st) ? `<button class="btn ghost" data-act="to-lobby" ${M.busy ? 'disabled' : ''}>Back to lobby</button>` : ''}</div>`
         : `<p class="mute" style="text-align:center">Waiting for ${hostIdx >= 0 ? esc(nm(hostIdx)) + ', the host,' : 'the host'} to start the next game…</p>`;
@@ -315,11 +300,11 @@ function tableH(st, me, anchor, pass) {
         ${isHostHere(st) ? '<p class="small mute" style="text-align:center">Back to lobby lets new people join, and lets you remove anyone, before the next game.</p>' : ''}</section>`;
     }
   }
-  // Change your bid until the next player bids (on one device: the previous bidder's, from any screen).
+  // Change your bid until the next player bids.
   if (st.phase === 'bid') {
-    const p = M.view === 'local' ? E.prevBidder(st) : me;
+    const p = me;
     if (p >= 0 && E.canChangeBid(st, p)) {
-      const who = M.view === 'local' ? `${esc(nm(p))} bid ${st.bids[p]}.` : `You bid ${st.bids[p]}.`;
+      const who = `You bid ${st.bids[p]}.`;
       ctl += `<div class="rebid"><span class="small">${who} Change it before ${esc(nm(st.turn))} bids:</span>
         ${Array.from({ length: R + 1 }, (_, b) => `<button class="btn ghost slim" data-act="rebid" data-v="${b}" ${b === st.bids[p] || M.busy ? 'disabled' : ''}>${b}</button>`).join('')}</div>`;
     }
@@ -327,8 +312,8 @@ function tableH(st, me, anchor, pass) {
   // Take back the card you just played (only until the next card goes down).
   if (st.phase === 'play' && !st.undo && st.trick.length) {
     const t = st.trick[st.trick.length - 1];
-    if (M.view === 'local' || t.p === me) {
-      ctl += `<div class="bids"><button class="btn ghost slim" data-act="undo" ${M.busy ? 'disabled' : ''}>↩ ${M.view === 'local' ? `Undo ${esc(nm(t.p))}’s` : 'Take back my'} ${cardName(t.c)}</button></div>`;
+    if (t.p === me) {
+      ctl += `<div class="bids"><button class="btn ghost slim" data-act="undo" ${M.busy ? 'disabled' : ''}>↩ Take back my ${cardName(t.c)}</button></div>`;
     }
   }
   if (st.phase === 'play' && st.undoNo && !st.undo) {
@@ -338,7 +323,7 @@ function tableH(st, me, anchor, pass) {
   h += `<p class="status" aria-live="polite">${status}</p>${under}${ctl}`;
 
   // Your hand
-  if (me >= 0 && !pass && live) {
+  if (me >= 0 && live) {
     if (blind) {
       h += `<div class="hand">${backH()}<span class="small mute">Your card stays hidden until everyone has bid.</span></div>`;
     } else {
@@ -370,26 +355,23 @@ function render() {
   let h;
   if (M.view === 'home') h = homeH();
   else if (M.view === 'invite') h = inviteH();
-  else if (M.view === 'local') {
-    const st = M.st, live = st.phase === 'bid' || st.phase === 'play', pass = live && M.reveal !== st.turn;
-    h = tableH(st, live && !pass ? st.turn : -1, live ? st.turn : 0, pass);
-  } else if (!M.st) {
+  else if (!M.st) {
     h = `<div class="bar"><h2>Table ${esc(M.code)}</h2><button class="btn ghost slim" data-act="leave">Leave</button></div>${errH() || '<p class="mute">Reaching the table…</p>'}`;
   } else if (M.st.phase === 'lobby') h = lobbyH(M.st);
   else {
     const me = M.st.players.indexOf(M.uid);
-    h = tableH(M.st, me, Math.max(me, 0), false);
+    h = tableH(M.st, me, Math.max(me, 0));
   }
   $app.innerHTML = h;
   // Reactions and music follow the table's type, once we know it.
-  if ((M.view === 'online' || M.view === 'local') && M.st) {
+  if (M.view === 'online' && M.st) {
     react.setMode(tableModeOf(M.st));
     music.start(tableModeOf(M.st));
   }
   autoPlay();
   watchDeals();
   // Everyone at a table can send reactions: players and watchers alike.
-  react.setAvailable(M.view === 'local' || (M.view === 'online' && !!M.st));
+  react.setAvailable(M.view === 'online' && !!M.st);
   if (fid) {
     const el = document.getElementById(fid);
     if (el) { el.focus(); try { if (fpos != null) el.setSelectionRange(fpos, fpos); } catch { /* number inputs */ } }
@@ -453,17 +435,17 @@ async function leave() {
   }
   music.stop();
   clearInterval(cdTimer); cdTimer = 0; cdKey = null; seenKey = null; stopDeal();
-  Object.assign(M, { view: 'home', st: null, code: null, unsub: null, unsubR: null, pre: null, snap: null, optimistic: null, err: '', note: '', reveal: -1 });
+  Object.assign(M, { view: 'home', st: null, code: null, unsub: null, unsubR: null, pre: null, snap: null, optimistic: null, err: '', note: '' });
   render();
 }
 // ---- Between rounds: 3-second countdown, then deal automatically ----
 // Online, every seated player's screen counts down; whoever reaches 0 first deals
 // (the next dealer's screen goes first). The deal is a transaction, so it happens once.
 let cdTimer = 0, cdKey = null, cdLeft = 3;
-const tableKey = () => (M.view === 'local' ? 'local' : M.code);
+const tableKey = () => M.code;
 function countdown() {
   const st = M.st;
-  const on = st && (M.view === 'local' || M.view === 'online') && st.phase === 'done';
+  const on = st && M.view === 'online' && st.phase === 'done';
   const key = on ? `${tableKey()}:${st.round}:${st.hist.length}` : null;
   if (key === cdKey) return;
   clearInterval(cdTimer); cdTimer = 0; cdKey = key; cdLeft = 3;
@@ -477,7 +459,6 @@ function countdown() {
 function autoNext() {
   const st = M.st;
   if (!st || st.phase !== 'done') return;
-  if (M.view === 'local') { move((s) => E.nextRound(s)); return; }
   const me = (st.players || []).indexOf(M.uid);
   if (M.view !== 'online' || me < 0) return;
   const wait = ((me - (st.dealer + 1) + st.n) % st.n) * 250;
@@ -490,7 +471,7 @@ function autoNext() {
 let seenKey = null, dealUntil = 0;
 function watchDeals() {
   const st = M.st;
-  if (M.view !== 'online' && M.view !== 'local') { seenKey = null; return; }
+  if (M.view !== 'online') { seenKey = null; return; }
   if (!st) return;
   if (st.phase === 'lobby') { seenKey = 'lobby'; return; }
   const key = `${st.round}:${st.hist.length}`;
@@ -527,11 +508,6 @@ function autoPlay() {
 
 function move(fn, { instant = true } = {}) {
   M.note = '';
-  if (M.view === 'local') {
-    const s = JSON.parse(JSON.stringify(M.st));
-    if (fn(s, s.turn)) { M.st = s; M.err = ''; render(); }
-    return;
-  }
   // Online: show the result on your screen straight away, then confirm it with the server.
   // If the server says no (someone else moved first), go back to what the server has.
   if (M.busy) return; // one move at a time
@@ -557,8 +533,6 @@ $app.addEventListener('input', (e) => {
   if (t.id === 'name') M.name = t.value;
   else if (t.id === 'code') M.codeIn = t.value.toUpperCase();
   else if (t.id === 'rounds') M.rounds = Number(t.value) || 0;
-  else if (t.id === 'lrounds') M.lrounds = Number(t.value) || 0;
-  else if (t.classList.contains('lname')) M.lnames[Number(t.dataset.i)] = t.value;
 });
 $app.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'code') $app.querySelector('[data-act=join]')?.click();
@@ -569,7 +543,6 @@ $app.addEventListener('click', (e) => {
   switch (b.dataset.act) {
     case 'create': if (!needName()) guard(async () => enterOnline(await M.net.createTable(M.name, M.newMode), 'seated')); break;
     case 'newmode': M.newMode = b.dataset.v === 'public' ? 'public' : 'private'; render(); break;
-    case 'lmode': M.lmode = b.dataset.v === 'public' ? 'public' : 'private'; render(); break;
     case 'join': {
       if (needName()) break;
       const code = M.codeIn.trim().toUpperCase();
@@ -603,43 +576,22 @@ $app.addEventListener('click', (e) => {
     case 'copy': navigator.clipboard?.writeText(inviteLink()).then(() => { M.note = 'Link copied.'; render(); }, () => {}); break;
     case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length, M.st.decks === 2 ? 2 : 1))); break;
     case 'decks': { const v = Number(b.dataset.v); if (M.st && (M.st.decks || 1) !== v) guard(() => M.net.setDecks(M.code, v)); break; }
-    case 'ldecks': M.ldecks = Number(b.dataset.v) === 2 ? 2 : 1; render(); break;
     case 'leave': leave(); break;
     case 'home':
       try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
       Object.assign(M, { view: 'home', err: '', note: '', codeIn: '' });
       render();
       break;
-    case 'ladd': M.lnames.push(''); render(); break;
-    case 'ldel': M.lnames.splice(Number(b.dataset.i), 1); render(); break;
-    case 'lstart': {
-      const names = M.lnames.map((v, i) => v.trim() || 'Player ' + (i + 1));
-      M.st = E.newGame(names.map((_, i) => 'local' + i), names, M.lrounds || E.maxRounds(names.length, M.ldecks), undefined, M.ldecks);
-      M.st.mode = M.lmode;
-      Object.assign(M, { view: 'local', reveal: -1, err: '', note: '' });
-      seenKey = 'start';
-      render();
-      break;
-    }
-    case 'reveal': M.reveal = M.st.turn; render(); break;
     case 'bid': { const v = Number(b.dataset.v); move((s, me) => E.bid(s, me, v)); break; }
     case 'play': { const c = b.dataset.c; move((s, me) => E.play(s, me, c)); break; }
-    case 'rebid': { const v = Number(b.dataset.v); move((s, me) => E.changeBid(s, M.view === 'local' ? E.prevBidder(s) : me, v)); break; }
-    case 'undo': move((s, me) => E.requestUndo(s, M.view === 'local' ? (s.trick[s.trick.length - 1] || {}).p : me)); break;
+    case 'rebid': { const v = Number(b.dataset.v); move((s, me) => E.changeBid(s, me, v)); break; }
+    case 'undo': move((s, me) => E.requestUndo(s, me)); break;
     case 'undo-cancel': move((s, me) => E.cancelUndo(s, me)); break;
     case 'undo-yes': move((s, me) => E.voteUndo(s, me, true)); break;
     case 'undo-no': move((s, me) => E.voteUndo(s, me, false)); break;
-    case 'undo-all': move((s) => { // one device: everyone is right there
-      const u = s.undo;
-      if (!u) return false;
-      for (let i = 0; i < s.n; i++) if (i !== u.p) E.voteUndo(s, i, true);
-      return true;
-    }); break;
-    case 'undo-no-local': move((s) => !!s.undo && E.voteUndo(s, (s.undo.p + 1) % s.n, false)); break;
     case 'pre': { const c = b.dataset.c; M.pre = M.pre === c ? null : c; M.note = ''; render(); break; }
     case 'next': move((s) => E.nextRound(s), { instant: false }); break; // shuffles: wait for the server's deal
     case 'again':
-      if (M.view === 'local') { move((s) => E.playAgain(s)); break; }
       // New seats for everyone. If Firebase still has the old rules (which lock seats), restart without shuffling.
       guard(async () => {
         try {
@@ -657,12 +609,9 @@ $app.addEventListener('click', (e) => {
 let wasNarrow = window.innerWidth < 680;
 window.addEventListener('resize', () => { const n = window.innerWidth < 680; if (n !== wasNarrow) { wasNarrow = n; render(); } });
 
-// Reactions: online they go through Firebase so everyone sees them; on one device they just show here.
+// Reactions go through Firebase so everyone at the table sees them.
 react.init((kind, v) => {
-  if (M.view === 'local') {
-    const st = M.st, live = st.phase === 'bid' || st.phase === 'play';
-    react.show(live ? st.turn : -1, kind, v, live ? st.names[st.turn] : 'Table');
-  } else if (M.view === 'online' && M.net) {
+  if (M.view === 'online' && M.net) {
     const watching = !(M.st && (M.st.players || []).includes(M.uid));
     M.net.sendReaction(M.code, kind, v, watching ? M.name.trim() : undefined).catch((e) => {
       M.err = e && e.code === 'permission-denied' && watching

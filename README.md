@@ -4,8 +4,6 @@ A card game for 2 to 8 friends. Each round you bid how many hands you'll win, th
 
 You play in the browser. Friends join your table with a link or a four-letter code. Firebase keeps the shared table in sync, and GitHub Pages hosts the site for free. There's no server for you to run.
 
-There's also a **one-device mode**, where you pass a phone or laptop around. It works before you set up Firebase.
-
 ## Rules
 
 - **Rounds:** there are min(10, ⌊52 ÷ players⌋) rounds. That's 10 rounds for 2 to 5 players, then 8, 7 and 6 rounds for 6, 7 and 8 players. The host can choose fewer.
@@ -14,7 +12,7 @@ There's also a **one-device mode**, where you pass a phone or laptop around. It 
 - **Bidding:** bidding starts with the player left of the dealer. Each player bids 0 to R. From round 2 on, the dealer bids last and can't make the total equal R. You can change your bid until the next player bids (the dealer can't, as the last to bid).
 - **Playing:** the first bidder leads the first hand. If you have the led suit, you must play it. If you don't, play any card, and a trump card cuts. The highest trump wins the hand. If no trump was played, the highest card of the led suit wins (ace is high). The winner leads the next hand.
 - **Undo:** right after playing a card, you can ask to take it back. Play pauses until every other player agrees, and one "No" keeps the card on the table. Once the next card is played it's too late, so the player who completes a hand can't undo.
-- **Two decks:** the host can switch between **1 deck** and **2 decks** in the lobby; the one-device setup has the same switch. With two decks (104 cards) there are min(10, ⌊104 ÷ players⌋) rounds, which is 10 for any table of 2 to 8. Everything else is the same, except for one tie rule: if two identical cards tie for the highest in a hand (say, both A♠), the one played second wins.
+- **Two decks:** the host can switch between **1 deck** and **2 decks** in the lobby. With two decks (104 cards) there are min(10, ⌊104 ÷ players⌋) rounds, which is 10 for any table of 2 to 8. Everything else is the same, except for one tie rule: if two identical cards tie for the highest in a hand (say, both A♠), the one played second wins.
 - **Scoring:** if you win exactly your bid B, you score 10 × B (a bid of 0 made scores 5). If you miss, you lose 10 points for each hand you're off by. The highest total at the end wins. **Play again** shuffles everyone into new seats, so you sit next to someone new.
 
 ## Set it up (about 15 minutes)
@@ -93,7 +91,7 @@ When you sit down at a table, a YouTube Music playlist starts playing in a small
 
 **Host controls:** the person who starts a table is its host. In the lobby, the host can **Remove** anyone. During a game, **End game** (after a confirmation) sends everyone back to the lobby. After a game, **Back to lobby** reopens the table instead of Play again. In the lobby, new people can join, anyone can leave, and the host deals the next game. Only the host can do these things, and the Firebase rules enforce it. Someone who's removed becomes a watcher, and they can sit down again from the lobby if the host lets them stay.
 
-**Private or Public table:** when you start a table (and on the one-device setup), choose **Private** or **Public**. This doesn't change who can join; anyone with the link can. It changes the extras:
+**Private or Public table:** when you start a table, choose **Private** or **Public**. This doesn't change who can join; anyone with the link can. It changes the extras:
 - **Private:** your group's word reactions (Sekar, Blitz, Cut, Douglas) and your YouTube Music playlist.
 - **Public:** only the generic words (Blitz, Cut), and a generic lofi stream (Lofi Girl's "lofi hip hop radio") instead of your playlist.
 
@@ -111,7 +109,7 @@ If someone reloads the page, they get their seat back, as long as they use the s
 index.html            page shell
 css/style.css         the table, cards and layout
 js/engine.js          the rules: pure functions, no browser or Firebase code
-js/app.js             screens and clicks (home, lobby, table, one-device mode)
+js/app.js             screens and clicks (home, invite, lobby, table)
 js/music.js           background music (YouTube player)
 js/reactions.js       emoji and GIF reactions
 gifs/                 your GIF pack (gifs.json lists the files)
