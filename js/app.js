@@ -144,10 +144,15 @@ function balanceH(bids, R) {
 
 // ---- Sharing the final scorecard ----
 const canShare = () => typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches; // phones and tablets
+/** Seats from highest total score to lowest; more bids hit goes first on a tie. */
+function byScore(st) {
+  const made = st.scores.map((_, i) => st.hist.filter((r) => r.b[i] === r.w[i]).length);
+  return st.scores.map((_, i) => i).sort((a, b) => st.scores[b] - st.scores[a] || made[b] - made[a]);
+}
 function scorecard(st) {
   const rounds = st.hist.length;
   const made = st.scores.map((_, i) => st.hist.filter((r) => r.b[i] === r.w[i]).length);
-  const order = st.scores.map((s, i) => i).sort((a, b) => st.scores[b] - st.scores[a] || made[b] - made[a]);
+  const order = byScore(st);
   const lines = [`🃏 Judgement results${M.view === 'online' && M.code ? ` · Table ${M.code}` : ''}`,
     `${rounds} round${rounds === 1 ? '' : 's'} · ${st.decks === 2 ? '2 decks' : '1 deck'} · ${st.n} players`, ''];
   let rank = 0;
@@ -275,7 +280,7 @@ function tableH(st, me, anchor) {
   } else {
     const last = st.hist[st.hist.length - 1];
     ctl = `<section class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Round ${last.r} results</h2>${balanceH(last.b, last.r)}</div><div class="scroll"><table><tr><th>Player</th><th>Bid</th><th>Won</th><th>Points</th><th>Total</th></tr>
-      ${last.d.map((d, i) => `<tr><td>${crown(i)}${esc(nm(i))}</td><td>${last.b[i]}</td><td>${last.w[i]}</td><td class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</td><td>${st.scores[i]}</td></tr>`).join('')}</table></div>`;
+      ${byScore(st).map((i) => `<tr><td>${crown(i)}${esc(nm(i))}</td><td>${last.b[i]}</td><td>${last.w[i]}</td><td class="${last.d[i] > 0 ? 'pos' : 'neg'}">${last.d[i] > 0 ? '+' : ''}${last.d[i]}</td><td>${st.scores[i]}</td></tr>`).join('')}</table></div>`;
     const canAct = me >= 0;
     if (st.phase === 'done') {
       status = (last.r === 1 ? 'Everyone’s card is turned over · ' : '') + `Round ${R + 1} in <b class="cdn">${cdLeft}</b>…`;
@@ -349,9 +354,10 @@ function tableH(st, me, anchor) {
   }
 
   if (st.hist.length) {
-    h += `<details class="panel"><summary>Scoreboard</summary><div class="scroll"><table><tr><th>Round</th>${st.names.map((x, i) => `<th>${crown(i)}${esc(nm(i))}</th>`).join('')}</tr>
-      ${st.hist.map((r) => `<tr><td>${r.r} ${E.SYM[r.t]}</td>${r.d.map((d, i) => `<td><span class="small mute">${r.b[i]}/${r.w[i]}</span> <span class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : ''}${d}</span></td>`).join('')}</tr>`).join('')}
-      <tr><th>Total</th>${st.scores.map((s) => `<th>${s}</th>`).join('')}</tr></table></div><p class="small mute">Each cell is bid/won, then that round’s points.</p></details>`;
+    const order = byScore(st); // leader first
+    h += `<details class="panel"><summary>Scoreboard</summary><div class="scroll"><table><tr><th>Round</th>${order.map((i) => `<th>${crown(i)}${esc(nm(i))}</th>`).join('')}</tr>
+      ${st.hist.map((r) => `<tr><td>${r.r} ${E.SYM[r.t]}</td>${order.map((i) => `<td><span class="small mute">${r.b[i]}/${r.w[i]}</span> <span class="${r.d[i] > 0 ? 'pos' : 'neg'}">${r.d[i] > 0 ? '+' : ''}${r.d[i]}</span></td>`).join('')}</tr>`).join('')}
+      <tr><th>Total</th>${order.map((i) => `<th>${st.scores[i]}</th>`).join('')}</tr></table></div><p class="small mute">Each cell is bid/won, then that round’s points.</p></details>`;
   }
   return h + RULES;
 }
@@ -370,7 +376,7 @@ function statsH() {
       : tilesH([['Games played', mine.games.toLocaleString()], ['Games won', `${mine.won} (${pct(mine.won, mine.games)})`], ['Hit rate', pct(mine.hits, mine.rounds)],
         ['Average score', Math.round(mine.score / mine.games)], ['Best score', mine.best ?? '–']])
         + `<p class="small mute">You’ve played as ${mine.names.map(esc).join(', ')}.</p>`;
-    const rows = (names || []).slice().sort((a, b) => b.wins - a.wins || b.hits / b.rounds - a.hits / a.rounds || b.points / b.games - a.points / a.games);
+    const rows = (names || []).slice().sort((a, b) => b.hits / b.rounds - a.hits / a.rounds || b.wins - a.wins || b.points / b.games - a.points / a.games);
     const summary = !all ? failed : all.games ? tilesH([['Games played', all.games.toLocaleString()], ['Players', rows.length || '–'],
       ['Rounds played', all.rounds.toLocaleString()], ['Hit rate', pct(all.hits, all.bids)]]) : '<p class="mute">No finished games yet.</p>';
     const table = !names ? (all ? failed : '') : !rows.length ? ''
