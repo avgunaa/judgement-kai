@@ -99,6 +99,8 @@ The table keeps its type through Play again and Back to lobby. To change what ea
 
 **Rematch and Ready:** when a game ends, each player picks **Rematch? Yes / No**. The answer shows under their name, and the host sees a count. If the host picks **Back to lobby**, the answers stay next to each name there. In the lobby, everyone taps **I'm ready** when they're set, and the host's Deal button shows how many are ready. The host can still deal whenever they like.
 
+**Sharpest bidder:** the end-of-game screen and the shared scorecard give a 🎯 shout-out to whoever hit the most bids exactly in that game. Ties share it. It's left out if nobody hit a bid or everyone tied.
+
 **Sharing results:** when a game ends, everyone (watchers too) gets **Copy scorecard**, which copies a short text scorecard to paste into a group chat. Phones also get **Share results**, which opens the phone's share menu (WhatsApp, Messages, …). The scorecard lists each player's place, points and how many bids they hit, plus a link to the game.
 
 If someone reloads the page, they get their seat back, as long as they use the same browser on the same device. Anyone who joins after the game has started can watch but not play.

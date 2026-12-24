@@ -283,3 +283,9 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
 .name-stats { max-height: 380px; overflow-y: auto; }
 .name-stats th, .name-stats td { padding: 6px 8px; }
 @media (max-width: 680px) { .name-stats table { font-size: 13px; } .name-stats th, .name-stats td { padding: 6px 5px; } .name-stats td:first-child { max-width: 110px; overflow: hidden; text-overflow: ellipsis; } }
+
+/* Shout-out for the best hit rate of the game */
+.shout { max-width: 520px; margin: 12px auto 4px; padding: 10px 16px; border-radius: 14px; background: var(--panel); text-align: center; font-size: 18px; overflow-wrap: anywhere; }
+.shout-sub { display: block; font-size: 14px; color: var(--mute); }
+/* Phones: keep the results table's Total column in view, even with long names. */
+@media (max-width: 680px) { .panel > .scroll:not(.name-stats) th, .panel > .scroll:not(.name-stats) td { padding: 6px 5px; font-size: 14px; } }

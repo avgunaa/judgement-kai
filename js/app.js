@@ -144,14 +144,22 @@ function balanceH(bids, R) {
 
 // ---- Sharing the final scorecard ----
 const canShare = () => typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches; // phones and tablets
+/** How many bids each player made exactly. */
+const hitsOf = (st) => st.scores.map((_, i) => st.hist.filter((r) => r.b[i] === r.w[i]).length);
+/** The best hit rate of the game: who (ties share it) and how many. Null if nobody stood out. */
+function sharpest(st) {
+  const made = hitsOf(st), top = Math.max(...made), who = made.map((_, i) => i).filter((i) => made[i] === top);
+  return top > 0 && who.length < st.n ? { who, top, rounds: st.hist.length } : null;
+}
+const listNames = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** Seats from highest total score to lowest; more bids hit goes first on a tie. */
 function byScore(st) {
-  const made = st.scores.map((_, i) => st.hist.filter((r) => r.b[i] === r.w[i]).length);
+  const made = hitsOf(st);
   return st.scores.map((_, i) => i).sort((a, b) => st.scores[b] - st.scores[a] || made[b] - made[a]);
 }
 function scorecard(st) {
   const rounds = st.hist.length;
-  const made = st.scores.map((_, i) => st.hist.filter((r) => r.b[i] === r.w[i]).length);
+  const made = hitsOf(st);
   const order = byScore(st);
   const lines = [`🃏 Judgement results${M.view === 'online' && M.code ? ` · Table ${M.code}` : ''}`,
     `${rounds} round${rounds === 1 ? '' : 's'} · ${st.decks === 2 ? '2 decks' : '1 deck'} · ${st.n} players`, ''];
@@ -162,6 +170,8 @@ function scorecard(st) {
     const name = (st.names[i] || `Player ${i + 1}`).replace(/\s+/g, ' ');
     lines.push(`${badge} ${name}: ${st.scores[i]} pts (hit ${made[i]} of ${rounds}${k === 0 ? ' bids' : ''})`);
   });
+  const ace = sharpest(st);
+  if (ace) lines.push('', `🎯 Sharpest bidder${ace.who.length > 1 ? 's' : ''}: ${listNames(ace.who.map((i) => (st.names[i] || `Player ${i + 1}`).replace(/\s+/g, ' ')))} (${ace.top} of ${rounds} bids, ${pct(ace.top, rounds)})`);
   lines.push('', `Play: ${location.origin}${location.pathname.replace(/index\.html$/, '')}`);
   return lines.join('\n');
 }
@@ -300,6 +310,10 @@ function tableH(st, me, anchor) {
             <button type="button" data-act="rematch" data-v="0" class="${mine === false ? 'on' : ''}" aria-pressed="${mine === false}" ${M.busy ? 'disabled' : ''}>No</button></div>` : ''}
           <span class="small mute">${rematchSummary(st)}</span></div>`;
       }
+      // Shout-out for the best hit rate, below Rematch so that stays right under the winner line.
+      const ace = sharpest(st);
+      if (ace) under += `<p class="shout"><span aria-hidden="true">🎯</span> <b>Sharpest bidder${ace.who.length > 1 ? 's' : ''}: ${esc(listNames(ace.who.map(nm)))}</b>
+        <span class="shout-sub">Hit ${ace.top} of ${ace.rounds} bids${ace.who.length > 1 ? ' each' : ''} · ${pct(ace.top, ace.rounds)} hit rate</span></p>`;
       // Share the final scorecard to a group chat (everyone at the table, watchers too).
       ctl += `<div class="bids share-row">${canShare() ? `<button class="btn ghost" data-act="share">Share results</button>` : ''}
         <button class="btn ghost" data-act="copy-score">Copy scorecard</button>
