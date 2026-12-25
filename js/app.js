@@ -647,17 +647,18 @@ async function leave() {
   Object.assign(M, { view: 'home', st: null, code: null, unsub: null, unsubR: null, pre: null, snap: null, optimistic: null, err: '', note: '' });
   render();
 }
-// ---- Between rounds: 3-second countdown, then deal automatically ----
+const DEAL_AFTER = 7; // seconds between a round ending and the next deal
+// ---- Between rounds: 7-second countdown, then deal automatically ----
 // Online, every seated player's screen counts down; whoever reaches 0 first deals
 // (the next dealer's screen goes first). The deal is a transaction, so it happens once.
-let cdTimer = 0, cdKey = null, cdLeft = 3;
+let cdTimer = 0, cdKey = null, cdLeft = DEAL_AFTER;
 const tableKey = () => M.code;
 function countdown() {
   const st = M.st;
   const on = st && M.view === 'online' && st.phase === 'done';
   const key = on ? `${tableKey()}:${st.round}:${st.hist.length}` : null;
   if (key === cdKey) return;
-  clearInterval(cdTimer); cdTimer = 0; cdKey = key; cdLeft = 3;
+  clearInterval(cdTimer); cdTimer = 0; cdKey = key; cdLeft = DEAL_AFTER;
   if (!key) return;
   cdTimer = setInterval(() => {
     cdLeft--;
