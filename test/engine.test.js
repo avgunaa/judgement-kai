@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine.js';
+import * as A from '../js/avatar.js';
 
 const ids = (n) => Array.from({ length: n }, (_, i) => 'p' + i);
 
@@ -268,4 +269,16 @@ test('games from before game ids get the same id in every browser', () => {
   assert.match(E.oldGameId('ABCD', g), /^old-ABCD-[0-9a-z]+$/);
   assert.notEqual(E.oldGameId('ABCD', g), E.oldGameId('ABCE', g));
   assert.notEqual(E.oldGameId('ABCD', g), E.oldGameId('ABCD', { hist: [{ r: 1, t: 'C', b: [1, 0], w: [1, 0] }] }));
+});
+
+test('avatars: every option draws, and bad codes from other players are refused', () => {
+  assert.ok(A.PRESETS.every(A.isAvatar));
+  A.PARTS.forEach((p, i) => {
+    let c = '0.0.0.0.0.0.0';
+    for (let k = 0; k < p.n; k++) { assert.match(A.avatarSvg(c), /^<svg[\s\S]*<\/svg>$/); assert.ok(!/undefined|NaN/.test(A.avatarSvg(c)), c); c = A.step(c, i, 1); }
+    assert.equal(c, '0.0.0.0.0.0.0', 'stepping goes round');
+    assert.equal(A.step(A.step(c, i, -1), i, 1), c);
+  });
+  for (const bad of [undefined, null, 5, '', '1.2.3', '99.0.0.0.0.0.0', '0.0.0.0.0.0.<img>', '-1.0.0.0.0.0.0', {}]) assert.ok(!A.isAvatar(bad));
+  assert.equal(A.fallback('abc'), A.fallback('abc'));
 });

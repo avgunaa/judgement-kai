@@ -296,3 +296,27 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
   width: max-content; max-width: calc(100vw - 24px); pointer-events: none; }
 .alert-toast { background: #0d2a1d; border: 1.5px solid var(--gold); border-radius: 999px; padding: 9px 18px; font-weight: 600; text-align: center;
   box-shadow: 0 8px 24px rgba(0, 0, 0, .45); overflow-wrap: anywhere; animation: toast 3.6s ease-out forwards; }
+
+/* Avatars */
+.avc { display: inline-block; flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; padding: 0; border: 0; background: none; vertical-align: middle; }
+.av { display: block; width: 100%; height: 100%; }
+.avbtn { cursor: pointer; box-shadow: 0 0 0 2px var(--gold); }
+.who { display: flex; align-items: center; gap: 10px; }
+.seatlist .avc { width: 36px; height: 36px; } .seatlist li { padding: 5px 0; }
+.seat .face { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 3px; }
+.seat .avc { width: 40px; height: 40px; } .seat .avbtn { box-shadow: 0 0 0 1.5px var(--gold); }
+.table.many .seat .avc { width: 32px; height: 32px; }
+.panel.avedit { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; width: min(460px, calc(100vw - 20px)); }
+.avtop { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 6px 0 12px; }
+.avc.big { width: 112px; height: 112px; box-shadow: 0 0 0 3px var(--gold); }
+.avpresets { display: grid; grid-template-columns: repeat(auto-fit, minmax(38px, 1fr)); gap: 6px; justify-items: center; }
+.avpresets .avc { width: 100%; max-width: 44px; height: auto; aspect-ratio: 1; cursor: pointer; } .avpresets .on { box-shadow: 0 0 0 3px var(--gold); }
+.avparts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0; }
+.avpart { display: grid; grid-template-columns: 42px 1fr 42px; align-items: center; text-align: center; background: rgba(0, 0, 0, .28); border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.15; }
+.avpart button { height: 42px; border: 0; background: none; color: var(--gold); font: 800 26px/1 Figtree, sans-serif; cursor: pointer; border-radius: 10px; }
+.avpart button:hover { background: rgba(255, 255, 255, .08); } .avpart button:disabled { opacity: .25; cursor: default; }
+@media (max-width: 680px) {
+  .seat .face { gap: 5px; margin-top: 2px; } .seat .avc { width: 30px; height: 30px; }
+  .table.many .seat .face { gap: 3px; } .table.many .seat .avc { width: 22px; height: 22px; }
+}
+@media (max-width: 380px) { .table.many .seat .avc { width: 18px; height: 18px; } .table.many .seat .face { margin-top: 1px; } }

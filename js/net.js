@@ -46,14 +46,14 @@ const makeCode = () => {
   return Array.from(a, (x) => LETTERS[x % LETTERS.length]).join('');
 };
 
-export async function createTable(name, mode = 'private') {
+export async function createTable(name, mode, avatar) {
   for (let k = 0; k < 6; k++) {
     const code = makeCode();
     try {
       await fs.runTransaction(db, async (tx) => {
         if ((await tx.get(ref(code))).exists()) throw fail('taken', 'Code taken');
         const now = Date.now();
-        tx.set(ref(code), { phase: 'lobby', host: uid, players: [uid], names: [name], mode: mode === 'public' ? 'public' : 'private', created: now, updated: now });
+        tx.set(ref(code), { phase: 'lobby', host: uid, players: [uid], names: [name], avatars: { [uid]: avatar }, mode: mode === 'public' ? 'public' : 'private', created: now, updated: now });
       });
       return code;
     } catch (e) {
@@ -70,24 +70,24 @@ export async function peek(code) {
 }
 
 /** Sit at a table, or watch if the game has already started. Returns 'seated' or 'watching'. */
-export function joinTable(code, name) {
+export function joinTable(code, name, avatar) {
   return fs.runTransaction(db, async (tx) => {
     const s = await tx.get(ref(code));
     if (!s.exists()) throw fail('missing', `There’s no table with code ${code}.`);
     const d = s.data();
     const i = d.players.indexOf(uid);
     if (i >= 0) {
-      if (name && d.names[i] !== name) {
+      if ((name && d.names[i] !== name) || (d.avatars || {})[uid] !== avatar) {
         const names = d.names.slice();
-        names[i] = name;
-        tx.update(ref(code), { names, updated: Date.now() });
+        if (name) names[i] = name;
+        tx.update(ref(code), { names, avatars: { ...d.avatars, [uid]: avatar }, updated: Date.now() });
       }
       return 'seated';
     }
     if (d.phase !== 'lobby') return 'watching';
     const seats = E.maxPlayers(d.decks === 2 ? 2 : 1);
     if (d.players.length >= seats) throw fail('full', `That table is full: ${seats} players at most${seats < E.MAX_PLAYERS ? ' with one deck' : ''}.`);
-    tx.update(ref(code), { players: [...d.players, uid], names: [...d.names, name], updated: Date.now() });
+    tx.update(ref(code), { players: [...d.players, uid], names: [...d.names, name], avatars: { ...keepFor(d.avatars, d.players), [uid]: avatar }, updated: Date.now() });
     return 'seated';
   });
 }
@@ -107,11 +107,20 @@ export function leaveLobby(code) {
 
 // ---- Host controls ----
 // A lobby document: the seats and names only. Writing it with set() clears any game in progress.
-// Only the entries of a per-player map (rematch, ready) for people still seated.
+// Only the entries of a per-player map (avatars, rematch, ready) for people still seated.
 const keepFor = (map, players) => Object.fromEntries(Object.entries(map || {}).filter(([id]) => players.includes(id)));
 // Rematch answers carry over from a finished game; "ready" starts fresh unless we're already in the lobby.
 const lobbyDoc = (d, players, names) => ({ phase: 'lobby', host: d.host, players, names, decks: d.decks === 2 ? 2 : 1, mode: d.mode === 'public' ? 'public' : 'private',
-  rematch: keepFor(d.rematch, players), ready: d.phase === 'lobby' ? keepFor(d.ready, players) : {}, created: d.created || Date.now(), updated: Date.now() });
+  avatars: keepFor(d.avatars, players), rematch: keepFor(d.rematch, players), ready: d.phase === 'lobby' ? keepFor(d.ready, players) : {}, created: d.created || Date.now(), updated: Date.now() });
+
+/** Change your own avatar, in the lobby or during a game. */
+export function setAvatar(code, avatar) {
+  return fs.runTransaction(db, async (tx) => {
+    const d = (await tx.get(ref(code))).data();
+    if (!d || !d.players.includes(uid)) return;
+    tx.update(ref(code), { avatars: { ...d.avatars, [uid]: avatar }, updated: Date.now() });
+  });
+}
 
 /** In the lobby: say you're ready to play (or not). */
 export function setReady(code, ready) {
@@ -162,7 +171,7 @@ export function startGame(code, rounds) {
     if (!d || d.phase !== 'lobby' || d.host !== uid) throw fail('illegal', 'Only the host can deal.');
     if (d.players.length < E.MIN_PLAYERS) throw fail('illegal', 'You need at least 2 players.');
     const st = E.newGame(d.players, d.names, rounds, undefined, d.decks === 2 ? 2 : 1);
-    Object.assign(st, { host: d.host, mode: d.mode === 'public' ? 'public' : 'private', created: d.created, updated: Date.now() });
+    Object.assign(st, { host: d.host, avatars: keepFor(d.avatars, d.players), mode: d.mode === 'public' ? 'public' : 'private', created: d.created, updated: Date.now() });
     tx.set(ref(code), toDb(st));
   });
 }

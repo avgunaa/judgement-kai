@@ -4,6 +4,7 @@ import { firebaseConfig } from './firebase-config.js';
 import * as music from './music.js';
 import * as react from './reactions.js';
 import * as alerts from './alerts.js';
+import * as A from './avatar.js';
 import { animateDeal, stopDeal } from './deal.js';
 import { resultsPicture } from './picture.js';
 
@@ -20,7 +21,7 @@ const M = {
   net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
   uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
   code: null, st: null, snap: null, optimistic: null, unsub: null, unsubR: null, pre: null, inviteInfo: null, watching: false, rounds: 0,
-  shareText: '', newMode: 'private', panel: '', stats: null, recorded: {}, fbOpen: false, fbText: '', fbName: '', fbSent: false,
+  shareText: '', newMode: 'private', avatar: '', avOpen: false, draft: '', panel: '', stats: null, recorded: {}, fbOpen: false, fbText: '', fbName: '', fbSent: false,
 };
 
 /* ---------- small renderers ---------- */
@@ -57,7 +58,7 @@ function homeH() {
     online = '<p class="small mute">Couldn’t connect to the game server. Check your connection and reload.</p>';
   } else {
     online = `<p class="small mute">Start a table and send your friends the link or the four-letter code.</p>
-      <div class="row"><label for="name">Your name</label><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" style="flex:1;max-width:240px"></div>
+      <div class="row">${myAvatarBtn()}<label for="name">Your name</label><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" style="flex:1;max-width:240px"></div>
       <div style="margin-top:10px">${modeSwitch(M.newMode, 'newmode')}</div>
       <div class="row" style="margin-top:10px"><button class="btn" data-act="create" ${M.busy ? 'disabled' : ''}>Start a table</button>
       <span class="mute">or</span><input id="code" maxlength="4" placeholder="Code" value="${esc(M.codeIn)}" style="width:110px;text-transform:uppercase" autocomplete="off">
@@ -82,7 +83,7 @@ function inviteH() {
     body = `<p style="margin-top:0">This game has already started, so the seats are taken. You can still watch.</p>
       <div class="row"><button class="btn" data-act="watch" ${M.busy ? 'disabled' : ''}>Watch the game</button></div>`;
   } else {
-    body = `<div class="row"><label for="name">Your name</label><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" style="flex:1;max-width:240px"></div>
+    body = `<div class="row">${myAvatarBtn()}<label for="name">Your name</label><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" style="flex:1;max-width:240px"></div>
       <div class="row" style="margin-top:12px"><button class="btn" data-act="join" ${M.busy ? 'disabled' : ''}>Join as a player</button>
         <button class="btn ghost" data-act="watch" ${M.busy ? 'disabled' : ''}>Just watch</button></div>
       <p class="small mute" style="margin-bottom:0">Watchers see the table live but nobody’s cards, and don’t need a name.</p>`;
@@ -119,10 +120,10 @@ function lobbyH(st) {
     <div class="row"><input readonly value="${esc(inviteLink())}" style="flex:1" aria-label="Invite link">${canShare() ? '<button class="btn" data-act="invite">Share invite</button>' : ''}<button class="btn ghost" data-act="copy">Copy invite</button></div></section>
   ${!st.players.includes(M.uid) ? `<section class="panel"><h2>You’re watching</h2>
     ${n < E.maxPlayers(decks) ? `<p class="small mute" style="margin-top:0">Want to play instead? Sit down before the host deals.</p>
-    <div class="row"><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" aria-label="Your name" style="flex:1;max-width:240px">
+    <div class="row">${myAvatarBtn()}<input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" aria-label="Your name" style="flex:1;max-width:240px">
       <button class="btn" data-act="sit" ${M.busy ? 'disabled' : ''}>Sit down and play</button></div>` : '<p class="small mute" style="margin:0">The table is full.</p>'}</section>` : ''}
-  <section class="panel"><h2>${n} at the table</h2><ul class="seatlist">${st.players.map((id, i) => `<li><span>${esc(st.names[i] || 'Player ' + (i + 1))}${id === M.uid ? ' (you)' : ''}${id === st.host ? ' <span class="tag">HOST</span>' : ''}
-        ${rematchTag((st.rematch || {})[id])}${readyTag((st.ready || {})[id])}</span>
+  <section class="panel"><h2>${n} at the table</h2><ul class="seatlist">${st.players.map((id, i) => `<li><span class="who">${id === M.uid ? myAvatarBtn() : `<span class="avc">${avatarOf(st, i)}</span>`}<span>${esc(st.names[i] || 'Player ' + (i + 1))}${id === M.uid ? ' (you)' : ''}${id === st.host ? ' <span class="tag">HOST</span>' : ''}
+        ${rematchTag((st.rematch || {})[id])}${readyTag((st.ready || {})[id])}</span></span>
       ${host && id !== st.host ? `<button class="btn ghost slim" data-act="kick" data-uid="${esc(id)}" ${M.busy ? 'disabled' : ''} aria-label="Remove ${esc(st.names[i] || 'player')}">Remove</button>` : ''}</li>`).join('')}</ul>
     ${st.players.includes(M.uid) ? `<div class="row" style="margin:-4px 0 14px">${(st.ready || {})[M.uid]
       ? `<button class="btn ghost" data-act="ready" data-v="0" ${M.busy ? 'disabled' : ''}>✓ You’re ready · undo</button>`
@@ -257,6 +258,31 @@ function rematchSummary(st) {
 }
 
 const bellH = () => `<button id="bell" class="btn ghost slim bell" data-act="alerts" aria-pressed="${alerts.isOn()}" aria-label="Alerts when someone joins or it’s your turn" title="Alerts: ${alerts.isOn() ? 'on' : 'off'}">${alerts.isOn() ? '🔔' : '🔕'}</button>`;
+// ---- Avatars ----
+/** A seated player's avatar. Codes come from other browsers, so avatar.js checks them before drawing. */
+const avatarOf = (st, i) => { const id = st.players[i], a = (st.avatars || {})[id]; return A.avatarSvg(A.isAvatar(a) ? a : A.fallback(id)); };
+const myAvatarBtn = () => `<button type="button" class="avc avbtn" data-act="av-open" aria-label="Change your avatar" title="Change your avatar">${A.avatarSvg(M.avatar)}</button>`;
+function avatarH() {
+  return `<div class="fb-backdrop" data-act="av-cancel"></div>
+  <section class="panel fb avedit" role="dialog" aria-modal="true" aria-labelledby="av-h"><h2 id="av-h">Your avatar</h2>
+    <div class="avtop"><span class="avc big">${A.avatarSvg(M.draft)}</span><button id="av-random" class="btn ghost" data-act="av-random">🎲 Surprise me</button></div>
+    <div class="avpresets" role="group" aria-label="Ready-made avatars">${A.PRESETS.map((c, k) => `<button id="av-p${k}" class="avc ${c === M.draft ? 'on' : ''}" data-act="av-preset" data-v="${c}" aria-label="Ready-made avatar ${k + 1}" aria-pressed="${c === M.draft}">${A.avatarSvg(c)}</button>`).join('')}</div>
+    <div class="avparts">${A.PARTS.map((p, k) => { const off = A.matters(M.draft, k) ? '' : 'disabled'; return `<div class="avpart" role="group" aria-label="${p.label}">
+      <button id="av-${k}-p" data-act="av-step" data-part="${k}" data-v="-1" aria-label="${p.label}: previous" ${off}>‹</button><span>${p.label}</span>
+      <button id="av-${k}-n" data-act="av-step" data-part="${k}" data-v="1" aria-label="${p.label}: next" ${off}>›</button></div>`; }).join('')}</div>
+    <div class="row"><button id="av-save" class="btn" data-act="av-save">Use this avatar</button><button id="av-cancel" class="btn ghost" data-act="av-cancel">Cancel</button></div></section>`;
+}
+function saveAvatar() {
+  M.avatar = M.draft; M.avOpen = false;
+  store.set('judgement.avatar', M.avatar);
+  const st = M.st;
+  if (M.view === 'online' && st && (st.players || []).includes(M.uid)) {
+    st.avatars = { ...st.avatars, [M.uid]: M.avatar }; // show it straight away
+    M.net.setAvatar(M.code, M.avatar).catch((e) => { M.err = errText(e); render(); });
+  }
+  render();
+}
+
 const isHostHere = (st) => M.view === 'online' && !!st && st.host === M.uid;
 const cardName = (c) => esc(E.rankLabel(c)) + E.SYM[E.suit(c)];
 
@@ -297,7 +323,7 @@ function tableH(st, me, anchor) {
     const meta = st.bids[i] >= 0 ? `Bid ${st.bids[i]} · Won ${st.won[i]}` : st.phase === 'bid' ? (st.turn === i ? 'Bidding…' : 'No bid yet') : '';
     return `<div class="seat ${live && st.turn === i ? 'on' : ''}" data-p="${i}" style="${pos(i, seatR[0], seatR[1])}">
       <div class="nm">${crown(i)}<span class="nm-text" title="${esc(nm(i) + you(i))}">${esc(nm(i))}${esc(you(i))}</span>${st.dealer === i ? '<span class="tag" title="Dealer">D</span>' : ''}</div>
-      <div class="meta">${meta}</div><div class="sc">${score}</div>${st.phase === 'over' && M.view === 'online' && (st.rematch || {})[st.players[i]] !== undefined ? `<div class="rm">${rematchTag(st.rematch[st.players[i]])}</div>` : ''}${hold ? `<div class="hold" style="--n:${cnt}">${hold}</div>` : ''}</div>`;
+      <div class="meta">${meta}</div><div class="face">${i === me ? myAvatarBtn() : `<span class="avc">${avatarOf(st, i)}</span>`}<div class="sc">${score}</div></div>${st.phase === 'over' && M.view === 'online' && (st.rematch || {})[st.players[i]] !== undefined ? `<div class="rm">${rematchTag(st.rematch[st.players[i]])}</div>` : ''}${hold ? `<div class="hold" style="--n:${cnt}">${hold}</div>` : ''}</div>`;
   }).join('');
 
   // Cards on the table, each in front of the player who played it
@@ -544,7 +570,7 @@ function layoutTable() {
   const box = (c, w, h, g = 0) => ({ l: c.x - w / 2 - g, r: c.x + w / 2 + g, t: c.y - h / 2 - g, b: c.y + h / 2 + g });
   const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
   const anyHit = (xs) => xs.some((a, i) => xs.some((b, j) => j > i && hit(a, b)));
-  const maxH = Math.round(W * (n > 8 && W < 500 ? 2 : 1.7)); // big tables on phones may be tall
+  const maxH = Math.round(W * (n > 8 && W < 500 ? 2.1 : 1.7)); // big tables on phones may be tall
 
   // Same table, same sizes as last time? Reuse that layout.
   const key = [W, H0, n, anchor, cssW, seatH0, cw0, ch0, cW, cH].join(',');
@@ -622,6 +648,7 @@ function render() {
     h = tableH(M.st, me, Math.max(me, 0));
   }
   if (M.fbOpen) h += feedbackH();
+  if (M.avOpen) h += avatarH();
   $app.innerHTML = h;
   layoutTable(); // fit seats and table cards to this screen before anything measures them
   // Reactions and music follow the table's type, once we know it.
@@ -825,18 +852,18 @@ $app.addEventListener('input', (e) => {
 $app.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'code') $app.querySelector('[data-act=join]')?.click();
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && M.fbOpen) { M.fbOpen = false; M.err = ''; render(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (M.fbOpen || M.avOpen)) { M.fbOpen = false; M.avOpen = false; M.err = ''; render(); } });
 $app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
   switch (b.dataset.act) {
-    case 'create': if (!needName()) guard(async () => enterOnline(await M.net.createTable(M.name, M.newMode), 'seated')); break;
+    case 'create': if (!needName()) guard(async () => enterOnline(await M.net.createTable(M.name, M.newMode, M.avatar), 'seated')); break;
     case 'newmode': M.newMode = b.dataset.v === 'public' ? 'public' : 'private'; render(); break;
     case 'join': {
       if (needName()) break;
       const code = M.codeIn.trim().toUpperCase();
       if (!/^[A-Z]{4}$/.test(code)) { M.err = 'Enter the four-letter table code.'; render(); break; }
-      guard(async () => enterOnline(code, await M.net.joinTable(code, M.name)));
+      guard(async () => enterOnline(code, await M.net.joinTable(code, M.name, M.avatar)));
       break;
     }
     case 'watch': {
@@ -848,7 +875,7 @@ $app.addEventListener('click', (e) => {
       });
       break;
     }
-    case 'sit': if (!needName()) guard(async () => { const r = await M.net.joinTable(M.code, M.name); if (r !== 'seated') M.note = 'The game started before you sat down, so you’re watching.'; }); break;
+    case 'sit': if (!needName()) guard(async () => { const r = await M.net.joinTable(M.code, M.name, M.avatar); if (r !== 'seated') M.note = 'The game started before you sat down, so you’re watching.'; }); break;
     case 'kick': { const who = b.dataset.uid; guard(() => M.net.removePlayer(M.code, who)); break; }
     case 'end-ask': M.confirmEnd = true; render(); break;
     case 'end-no': M.confirmEnd = false; render(); break;
@@ -865,6 +892,12 @@ $app.addEventListener('click', (e) => {
     case 'ready': { const v = b.dataset.v === '1'; guard(() => M.net.setReady(M.code, v)); break; }
     case 'stats': e.preventDefault(); openStats(false); break;
     case 'stats-refresh': openStats(true); break;
+    case 'av-open': Object.assign(M, { avOpen: true, draft: M.avatar }); render(); document.getElementById('av-random')?.focus(); break;
+    case 'av-cancel': M.avOpen = false; render(); break;
+    case 'av-random': M.draft = A.randomAvatar(); render(); break;
+    case 'av-preset': M.draft = b.dataset.v; render(); break;
+    case 'av-step': M.draft = A.step(M.draft, Number(b.dataset.part), Number(b.dataset.v)); render(); break;
+    case 'av-save': saveAvatar(); break;
     case 'fb-open': Object.assign(M, { fbOpen: true, fbSent: false, err: '' }); render(); document.getElementById('fbtext')?.focus(); break;
     case 'fb-close': Object.assign(M, { fbOpen: false, err: '' }); render(); break;
     case 'fb-send': sendFeedback(); break;
@@ -926,6 +959,9 @@ react.init((kind, v) => {
 });
 
 /* ---------- start ---------- */
+// Everyone gets a random ready-made avatar on their first visit, and keeps it until they change it.
+M.avatar = store.get('judgement.avatar') || '';
+if (!A.isAvatar(M.avatar)) { M.avatar = A.PRESETS[Math.floor(Math.random() * A.PRESETS.length)]; store.set('judgement.avatar', M.avatar); }
 // Opened from an invite link (…/#ABCD)? Go straight to that table's join screen.
 const invited = location.hash.slice(1).toUpperCase();
 if (configured && /^[A-Z]{4}$/.test(invited)) Object.assign(M, { view: 'invite', codeIn: invited });
