@@ -116,7 +116,7 @@ function lobbyH(st) {
   return `<div class="bar"><h2>Table ${esc(M.code)}</h2><span class="row">${bellH()}<button class="btn ghost slim" data-act="leave">Leave</button></span></div>
   ${errH()}
   <section class="panel"><p style="margin-top:0">Friends join with code <b style="font-size:24px;letter-spacing:.12em">${esc(M.code)}</b> or this link:</p>
-    <div class="row"><input readonly value="${esc(inviteLink())}" style="flex:1" aria-label="Invite link"><button class="btn ghost" data-act="copy">Copy link</button></div></section>
+    <div class="row"><input readonly value="${esc(inviteLink())}" style="flex:1" aria-label="Invite link">${canShare() ? '<button class="btn" data-act="invite">Share invite</button>' : ''}<button class="btn ghost" data-act="copy">Copy invite</button></div></section>
   ${!st.players.includes(M.uid) ? `<section class="panel"><h2>You’re watching</h2>
     ${n < E.maxPlayers(decks) ? `<p class="small mute" style="margin-top:0">Want to play instead? Sit down before the host deals.</p>
     <div class="row"><input id="name" maxlength="16" value="${esc(M.name)}" placeholder="e.g. Kaipulla" autocomplete="nickname" aria-label="Your name" style="flex:1;max-width:240px">
@@ -648,6 +648,17 @@ function render() {
 
 /* ---------- actions ---------- */
 const inviteLink = () => location.origin + location.pathname + '#' + M.code;
+// Chat apps show the same preview card for every table (they never see the part after "#"),
+// so the message itself carries the table code and the full link.
+const inviteText = () => `🃏 Join us for Judgement! Table code: ${M.code}\n${inviteLink()}`;
+async function copyInvite() {
+  try { await navigator.clipboard.writeText(inviteText()); M.note = `Invite copied, with the code ${M.code} and the link. Paste it into your group chat.`; }
+  catch { M.note = 'Couldn’t copy automatically. Select the link below and copy it.'; }
+  render();
+}
+async function shareInvite() {
+  try { await navigator.share({ text: inviteText() }); } catch (e) { if (!e || e.name !== 'AbortError') copyInvite(); }
+}
 const errText = (e) => {
   if (e && ['missing', 'full', 'illegal', 'busy'].includes(e.code)) return e.message;
   if (e && e.code === 'permission-denied') return 'The server refused that change. Check that the rules in firestore.rules are published in Firebase.';
@@ -858,7 +869,8 @@ $app.addEventListener('click', (e) => {
     case 'fb-close': Object.assign(M, { fbOpen: false, err: '' }); render(); break;
     case 'fb-send': sendFeedback(); break;
     case 'alerts': alerts.setOn(!alerts.isOn()); render(); break;
-    case 'copy': navigator.clipboard?.writeText(inviteLink()).then(() => { M.note = 'Link copied.'; render(); }, () => {}); break;
+    case 'invite': shareInvite(); break;
+    case 'copy': copyInvite(); break;
     case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length, M.st.decks === 2 ? 2 : 1))); break;
     case 'decks': { const v = Number(b.dataset.v); if (M.st && (M.st.decks || 1) !== v) guard(() => M.net.setDecks(M.code, v)); break; }
     case 'leave': leave(); break;
