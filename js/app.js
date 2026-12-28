@@ -4,6 +4,7 @@ import { firebaseConfig } from './firebase-config.js';
 import * as music from './music.js';
 import * as react from './reactions.js';
 import { animateDeal, stopDeal } from './deal.js';
+import { resultsPicture } from './picture.js';
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -157,29 +158,84 @@ function byScore(st) {
   const made = hitsOf(st);
   return st.scores.map((_, i) => i).sort((a, b) => st.scores[b] - st.scores[a] || made[b] - made[a]);
 }
-function scorecard(st) {
-  const rounds = st.hist.length;
-  const made = hitsOf(st);
-  const order = byScore(st);
-  const lines = [`🃏 Judgement results${M.view === 'online' && M.code ? ` · Table ${M.code}` : ''}`,
-    `${rounds} round${rounds === 1 ? '' : 's'} · ${st.decks === 2 ? '2 decks' : '1 deck'} · ${st.n} players`, ''];
+const cleanName = (st, i) => (st.names[i] || `Player ${i + 1}`).replace(/\s+/g, ' ');
+const siteLink = () => `${location.origin}${location.pathname.replace(/index\.html$/, '')}`;
+/** The final results, highest score first, for the text scorecard and the picture. */
+function resultsOf(st) {
+  const rounds = st.hist.length, made = hitsOf(st), order = byScore(st), ace = sharpest(st);
   let rank = 0;
-  order.forEach((i, k) => {
+  const rows = order.map((i, k) => {
     if (k === 0 || st.scores[i] !== st.scores[order[k - 1]]) rank = k + 1; // ties share a place
-    const badge = rank === 1 ? '👑' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}.`;
-    const name = (st.names[i] || `Player ${i + 1}`).replace(/\s+/g, ' ');
-    lines.push(`${badge} ${name}: ${st.scores[i]} pts (hit ${made[i]} of ${rounds}${k === 0 ? ' bids' : ''})`);
+    return { badge: rank === 1 ? '👑' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}.`, name: cleanName(st, i), score: st.scores[i], made: made[i] };
   });
-  const ace = sharpest(st);
-  if (ace) lines.push('', `🎯 Sharpest bidder${ace.who.length > 1 ? 's' : ''}: ${listNames(ace.who.map((i) => (st.names[i] || `Player ${i + 1}`).replace(/\s+/g, ' ')))} (${ace.top} of ${rounds} bids, ${pct(ace.top, rounds)})`);
-  lines.push('', `Play: ${location.origin}${location.pathname.replace(/index\.html$/, '')}`);
+  return {
+    rounds, rows,
+    sub: `${rounds} round${rounds === 1 ? '' : 's'} · ${st.decks === 2 ? '2 decks' : '1 deck'} · ${st.n} players`,
+    ace: ace && { title: `Sharpest bidder${ace.who.length > 1 ? 's' : ''}: ${listNames(ace.who.map((i) => cleanName(st, i)))}`, top: ace.top, each: ace.who.length > 1 },
+  };
+}
+function scorecard(st) {
+  const { rounds, rows, sub, ace } = resultsOf(st);
+  const lines = [`🃏 Judgement results${M.code ? ` · Table ${M.code}` : ''}`, sub, '',
+    ...rows.map((r, k) => `${r.badge} ${r.name}: ${r.score} pts (hit ${r.made} of ${rounds}${k === 0 ? ' bids' : ''})`)];
+  if (ace) lines.push('', `🎯 ${ace.title} (${ace.top} of ${rounds} bids, ${pct(ace.top, rounds)})`);
+  lines.push('', `Play: ${siteLink()}`);
   return lines.join('\n');
 }
-async function shareScore(useShareSheet) {
-  const text = scorecard(M.st);
-  if (useShareSheet && canShare()) {
-    try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+
+// The picture is made as soon as a game ends, so it's ready when someone taps Share
+// (phones only allow sharing straight after a tap).
+let picture = null; // { id, file, png, ready }
+function makePicture(st) {
+  const id = `${M.code}:${st.gameId || ''}:${st.scores.join(',')}`;
+  if (picture && picture.id === id) return picture;
+  const { rounds, rows, sub, ace } = resultsOf(st);
+  const winners = rows.filter((r) => r.badge === '👑').map((r) => r.name);
+  const p = { id, file: null };
+  p.ready = resultsPicture({
+    sub: `${sub}${M.code ? ` · Table ${M.code}` : ''}`,
+    headline: winners.length > 1 ? 'It’s a tie!' : `${winners[0]} wins`,
+    points: winners.length > 1 ? `${winners.length} players on ${rows[0].score} points` : `with ${rows[0].score} points`,
+    rows: rows.map((r) => ({ badge: r.badge, name: r.name, score: r.score, hits: `hit ${r.made} of ${rounds}` })),
+    ace: ace && { title: ace.title, detail: `Hit ${ace.top} of ${rounds} bids${ace.each ? ' each' : ''} · ${pct(ace.top, rounds)} hit rate` },
+    link: siteLink().replace(/^https?:\/\//, '').replace(/\/$/, ''),
+  }).then(({ jpeg, png }) => { p.png = png; p.file = new File([jpeg], 'judgement-results.jpg', { type: 'image/jpeg' }); return p.file; });
+  p.ready.catch((e) => console.warn('No results picture; sharing falls back to text.', e));
+  picture = p;
+  return p;
+}
+/** Phones: open the share menu with the picture, or the text if this browser can't share pictures. */
+async function shareResults() {
+  const p = makePicture(M.st), text = scorecard(M.st);
+  const file = p.file || await p.ready.catch(() => null);
+  const tries = [];
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) tries.push({ files: [file], text: `Judgement results. Play: ${siteLink()}` });
+  tries.push({ text });
+  for (const data of tries) {
+    try { await navigator.share(data); return; } catch (e) { if (e && e.name === 'AbortError') return; } // closed the menu
   }
+  copyScore();
+}
+/** Laptops: copy the picture to paste into a chat, or save it if the browser can't copy pictures. */
+async function copyPicture() {
+  const p = makePicture(M.st);
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': p.ready.then(() => p.png) })]);
+    M.note = 'Picture copied. Paste it into your group chat.';
+  } catch {
+    const file = await p.ready.catch(() => null);
+    if (!file) M.err = 'Couldn’t make the picture. Use Copy scorecard instead.';
+    else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      M.note = 'Picture saved to your downloads.';
+    }
+  }
+  render();
+}
+async function copyScore() {
+  const text = scorecard(M.st);
   try {
     await navigator.clipboard.writeText(text);
     M.shareText = ''; M.note = 'Scorecard copied. Paste it into your group chat.';
@@ -315,8 +371,8 @@ function tableH(st, me, anchor) {
       if (ace) under += `<p class="shout"><span aria-hidden="true">🎯</span> <b>Sharpest bidder${ace.who.length > 1 ? 's' : ''}: ${esc(listNames(ace.who.map(nm)))}</b>
         <span class="shout-sub">Hit ${ace.top} of ${ace.rounds} bids${ace.who.length > 1 ? ' each' : ''} · ${pct(ace.top, ace.rounds)} hit rate</span></p>`;
       // Share the final scorecard to a group chat (everyone at the table, watchers too).
-      ctl += `<div class="bids share-row">${canShare() ? `<button class="btn ghost" data-act="share">Share results</button>` : ''}
-        <button class="btn ghost" data-act="copy-score">Copy scorecard</button>
+      ctl += `<div class="bids share-row">${canShare() ? '<button class="btn ghost" data-act="share">Share results</button>' : '<button class="btn ghost" data-act="copy-pic">Copy picture</button>'}
+        <button class="btn ghost" data-act="copy-score">Copy text</button>
         <button class="btn ghost" data-act="fb-open">💬 Send feedback</button></div>
         ${M.shareText ? `<textarea class="share-text" readonly rows="${M.shareText.split('\n').length}" aria-label="Scorecard">${esc(M.shareText)}</textarea>
           <p class="small mute" style="text-align:center">Couldn’t copy automatically: select the text above and copy it.</p>` : ''}`;
@@ -573,6 +629,7 @@ function render() {
   }
   autoPlay();
   watchDeals();
+  if (M.view === 'online' && M.st && M.st.phase === 'over') makePicture(M.st);
   // Anonymous stats: each seated player's screen offers to record a finished game; the first one wins.
   const fin = M.view === 'online' && M.st && M.st.phase === 'over' ? M.st : null;
   if (fin && fin.gameId && (fin.players || []).includes(M.uid) && !M.recorded[fin.gameId]) {
@@ -782,8 +839,9 @@ $app.addEventListener('click', (e) => {
     case 'end-no': M.confirmEnd = false; render(); break;
     case 'end-yes': M.confirmEnd = false; guard(() => M.net.backToLobby(M.code)); break;
     case 'to-lobby': guard(() => M.net.backToLobby(M.code)); break;
-    case 'share': shareScore(true); break;
-    case 'copy-score': shareScore(false); break;
+    case 'share': shareResults(); break;
+    case 'copy-pic': copyPicture(); break;
+    case 'copy-score': copyScore(); break;
     case 'rematch': { const v = b.dataset.v === '1'; guard(() => M.net.apply(M.code, (s) => {
       if (s.phase !== 'over' || !s.players.includes(M.uid)) return false;
       s.rematch = { ...(s.rematch || {}), [M.uid]: v };

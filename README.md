@@ -101,7 +101,9 @@ The table keeps its type through Play again and Back to lobby. To change what ea
 
 **Sharpest bidder:** the end-of-game screen and the shared scorecard give a 🎯 shout-out to whoever hit the most bids exactly in that game. Ties share it. It's left out if nobody hit a bid or everyone tied.
 
-**Sharing results:** when a game ends, everyone (watchers too) gets **Copy scorecard**, which copies a short text scorecard to paste into a group chat. Phones also get **Share results**, which opens the phone's share menu (WhatsApp, Messages, …). The scorecard lists each player's place, points and how many bids they hit, plus a link to the game.
+**Sharing results:** when a game ends, everyone (watchers too) can share the results as a picture: the winner, everyone's scores and the sharpest bidder. On phones, **Share results** opens the share menu (WhatsApp, Messages, …). On laptops, **Copy picture** copies it to paste into a chat, or saves it if the browser can't copy pictures. **Copy text** copies a short text version with a link to the game. The picture is drawn in the player's own browser (`js/picture.js`) and isn't uploaded.
+
+**Link previews:** links to the game show a card with `og.jpg`, set by the `og:` tags in `index.html`. If you host the game somewhere else, change the addresses in those tags.
 
 If someone reloads the page, they get their seat back, as long as they use the same browser on the same device. Anyone who joins after the game has started can watch but not play.
 
