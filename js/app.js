@@ -3,6 +3,7 @@ import * as E from './engine.js';
 import { firebaseConfig } from './firebase-config.js';
 import * as music from './music.js';
 import * as react from './reactions.js';
+import * as alerts from './alerts.js';
 import { animateDeal, stopDeal } from './deal.js';
 import { resultsPicture } from './picture.js';
 
@@ -112,7 +113,7 @@ const deckSwitch = (decks, act, disabled = false, players = 0) => `<div class="r
 /* ---------- online lobby ---------- */
 function lobbyH(st) {
   const host = st.host === M.uid, n = st.players.length, decks = st.decks === 2 ? 2 : 1, maxR = E.maxRounds(Math.max(n, 2), decks);
-  return `<div class="bar"><h2>Table ${esc(M.code)}</h2><button class="btn ghost slim" data-act="leave">Leave</button></div>
+  return `<div class="bar"><h2>Table ${esc(M.code)}</h2><span class="row">${bellH()}<button class="btn ghost slim" data-act="leave">Leave</button></span></div>
   ${errH()}
   <section class="panel"><p style="margin-top:0">Friends join with code <b style="font-size:24px;letter-spacing:.12em">${esc(M.code)}</b> or this link:</p>
     <div class="row"><input readonly value="${esc(inviteLink())}" style="flex:1" aria-label="Invite link"><button class="btn ghost" data-act="copy">Copy link</button></div></section>
@@ -255,6 +256,7 @@ function rematchSummary(st) {
   return `Rematch: ${yes} yes · ${no} no${left ? ` · ${left} still deciding` : ''}`;
 }
 
+const bellH = () => `<button id="bell" class="btn ghost slim bell" data-act="alerts" aria-pressed="${alerts.isOn()}" aria-label="Alerts when someone joins or it’s your turn" title="Alerts: ${alerts.isOn() ? 'on' : 'off'}">${alerts.isOn() ? '🔔' : '🔕'}</button>`;
 const isHostHere = (st) => M.view === 'online' && !!st && st.host === M.uid;
 const cardName = (c) => esc(E.rankLabel(c)) + E.SYM[E.suit(c)];
 
@@ -278,7 +280,7 @@ function tableH(st, me, anchor) {
 
   let h = `<div class="bar"><h2>Round ${R} <span class="mute" style="font-size:20px">of ${st.total}</span>${st.decks === 2 ? ' <span class="tag deck-tag">2 decks</span>' : ''}</h2>
     ${st.phase !== 'bid' ? balanceH(st.bids, R) : ''}
-    <span class="row">${M.view === 'online' ? `<span class="small mute">Table ${esc(M.code)}</span>` : ''}${isHostHere(st) && live || isHostHere(st) && st.phase === 'done' ? '<button class="btn ghost slim" data-act="end-ask">End game</button>' : ''}<button class="btn ghost slim" data-act="leave">Leave</button></span></div>${errH()}
+    <span class="row">${M.view === 'online' ? `<span class="small mute">Table ${esc(M.code)}</span>${bellH()}` : ''}${isHostHere(st) && live || isHostHere(st) && st.phase === 'done' ? '<button class="btn ghost slim" data-act="end-ask">End game</button>' : ''}<button class="btn ghost slim" data-act="leave">Leave</button></span></div>${errH()}
     ${M.confirmEnd && isHostHere(st) && st.phase !== 'over' ? `<section class="panel confirm"><p style="margin-top:0"><b>End this game for everyone?</b> Scores so far will be lost. Everyone goes back to the lobby, where people can join or leave and you can deal a new game.</p>
       <div class="row"><button class="btn" data-act="end-yes" ${M.busy ? 'disabled' : ''}>End game</button><button class="btn ghost" data-act="end-no">Keep playing</button></div></section>` : ''}`;
 
@@ -678,6 +680,7 @@ function enterOnline(code, seat) {
     M.optimistic = null;
     const prev = M.st;
     M.st = st;
+    alerts.tableChanged(prev, st, M.uid, !!M.pre);
     if (!st) M.err = 'This table has closed.';
     else if (prev && prev.phase) {
       const was = (prev.players || []).includes(M.uid), is = (st.players || []).includes(M.uid);
@@ -700,6 +703,7 @@ async function leave() {
     try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
   }
   music.stop();
+  alerts.left();
   clearInterval(cdTimer); cdTimer = 0; cdKey = null; seenKey = null; stopDeal();
   Object.assign(M, { view: 'home', st: null, code: null, unsub: null, unsubR: null, pre: null, snap: null, optimistic: null, err: '', note: '' });
   render();
@@ -853,6 +857,7 @@ $app.addEventListener('click', (e) => {
     case 'fb-open': Object.assign(M, { fbOpen: true, fbSent: false, err: '' }); render(); document.getElementById('fbtext')?.focus(); break;
     case 'fb-close': Object.assign(M, { fbOpen: false, err: '' }); render(); break;
     case 'fb-send': sendFeedback(); break;
+    case 'alerts': alerts.setOn(!alerts.isOn()); render(); break;
     case 'copy': navigator.clipboard?.writeText(inviteLink()).then(() => { M.note = 'Link copied.'; render(); }, () => {}); break;
     case 'start': guard(() => M.net.startGame(M.code, M.rounds || E.maxRounds(M.st.players.length, M.st.decks === 2 ? 2 : 1))); break;
     case 'decks': { const v = Number(b.dataset.v); if (M.st && (M.st.decks || 1) !== v) guard(() => M.net.setDecks(M.code, v)); break; }

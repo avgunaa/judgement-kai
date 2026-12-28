@@ -289,3 +289,10 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
 .shout-sub { display: block; font-size: 14px; color: var(--mute); }
 /* Phones: keep the results table's Total column in view, even with long names. */
 @media (max-width: 680px) { .panel > .scroll:not(.name-stats) th, .panel > .scroll:not(.name-stats) td { padding: 6px 5px; font-size: 14px; } }
+
+/* Alerts: someone joined, your turn */
+.btn.bell { padding: 0 9px; font-size: 16px; }
+.alert-box { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 59; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: max-content; max-width: calc(100vw - 24px); pointer-events: none; }
+.alert-toast { background: #0d2a1d; border: 1.5px solid var(--gold); border-radius: 999px; padding: 9px 18px; font-weight: 600; text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .45); overflow-wrap: anywhere; animation: toast 3.6s ease-out forwards; }
