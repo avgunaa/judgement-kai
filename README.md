@@ -101,6 +101,8 @@ The table keeps its type through Play again and Back to lobby. To change what ea
 
 **Sharpest bidder:** the end-of-game screen and the shared scorecard give a 🎯 shout-out to whoever hit the most bids exactly in that game. Ties share it. It's left out if nobody hit a bid or everyone tied.
 
+**Playing with real cards:** open the **Keep score** tab on the home page. Set the number of players and their names, then for each round tap in the bids and the hands won. It works out the points, trump, dealer and winner, and won't accept bids that add up to R (except in round 1). Tap a round on the scoreboard to correct it. It's kept only in that browser, and these games don't count in Stats.
+
 **Avatars:** tap the face next to your name to change it: start from a ready-made look, tap the arrows for skin, hair, eyes, extras and so on, or tap **Surprise me**. It shows on your seat and in the lobby, and you can change it during a game by tapping your own face. The browser remembers it. The faces are drawn in `js/avatar.js`; add new options at the end of a list so existing avatars don't change.
 
 **Alerts:** while the game is open, a chime plays when someone joins the table and when it's your turn, and phones that support it buzz. Joins also show a short message. The 🔔 button at the top turns alerts off, and muting the table music silences the chimes too. Phones pause web pages in the background, so these don't reach a locked phone.
@@ -127,6 +129,7 @@ index.html            page shell
 css/style.css         the table, cards and layout
 js/engine.js          the rules: pure functions, no browser or Firebase code
 js/app.js             screens and clicks (home, invite, lobby, table)
+js/scorer.js          the Keep score tab, for real cards
 js/avatar.js          the avatars, drawn from a short code
 js/alerts.js          chimes when someone joins or it's your turn
 js/music.js           background music (YouTube player)

@@ -320,3 +320,46 @@ body:has(.react-ui:not([hidden])) .wrap { padding-bottom: 96px; }
   .table.many .seat .face { gap: 3px; } .table.many .seat .avc { width: 22px; height: 22px; }
 }
 @media (max-width: 380px) { .table.many .seat .avc { width: 18px; height: 18px; } .table.many .seat .face { margin-top: 1px; } }
+
+/* Home tabs */
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-width: 420px; margin: 0 auto 18px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, .3); }
+.tabs button { font: 600 16px Figtree, sans-serif; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); cursor: pointer; }
+.tabs button.on { background: var(--gold); color: #2a2105; }
+
+/* Keep score: a scoreboard for real cards */
+.set-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; } .set-row > span:first-child { min-width: 62px; }
+.stepper { display: inline-flex; align-items: center; border: 1.5px solid var(--line); border-radius: 10px; }
+.stepper button { width: 46px; height: 44px; border: 0; background: none; color: var(--gold); font: 800 24px/1 Figtree, sans-serif; cursor: pointer; } .stepper button:disabled { opacity: .3; cursor: default; }
+.stepper b { min-width: 32px; text-align: center; font-size: 19px; }
+.ms-names { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px 18px; }
+.ms-names li { display: grid; grid-template-columns: 20px 1fr 44px; gap: 8px; align-items: center; } .ms-names input { width: 100%; }
+.ms-d { height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: none; color: var(--mute); font: 800 16px Figtree, sans-serif; cursor: pointer; }
+.ms-d.on { background: var(--gold); border-color: var(--gold); color: #2a2105; }
+.ms-round { max-width: 640px; margin-left: auto; margin-right: auto; } .ms-round .bar h2 { margin: 0; font-size: 30px; }
+.ms-info { margin: 6px 0 12px; color: var(--mute); } .ms-info b { color: var(--ink); }
+.ms-trump { font-size: 22px; line-height: 1; vertical-align: -2px; color: var(--ink); } .ms-trump.red { color: #ff7b80; }
+.ms-steps { display: flex; gap: 6px; margin-bottom: 10px; font-size: 14px; font-weight: 600; } .ms-steps span { flex: 1; text-align: center; color: var(--mute); padding-bottom: 5px; border-bottom: 3px solid var(--line); }
+.ms-steps .on { color: var(--gold); border-color: var(--gold); }
+.ms-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } @media (min-width: 560px) { .ms-tiles { grid-template-columns: 1fr 1fr 1fr; } }
+.ms-tile { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; min-height: 52px; padding: 5px 10px; text-align: left; font: 14px/1.3 Figtree, sans-serif; color: var(--ink);
+  background: rgba(0, 0, 0, .28); border: 2px solid transparent; border-radius: 10px; cursor: pointer; }
+.ms-tile.at { border-color: var(--gold); }
+.ms-who { display: flex; align-items: center; font-weight: 600; } .ms-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ms-who .tag { flex: none; }
+.ms-sub { grid-column: 1; font-size: 13px; color: var(--mute); }
+.ms-val { grid-area: 1 / 2 / 3 / 3; min-width: 22px; text-align: right; font: 800 25px/1 Figtree, sans-serif; } .ms-val.auto { color: var(--mute); }
+.ms-ask { margin: 14px 0 8px; font-size: 18px; text-align: center; overflow-wrap: anywhere; }
+.ms-pad { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.ms-pad button { min-height: 50px; border-radius: 10px; border: 2px solid transparent; background: var(--card); color: var(--black); font: 800 20px Figtree, sans-serif; cursor: pointer; }
+.ms-pad button.bid { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); } .ms-pad button.on { background: var(--gold); } .ms-pad button:disabled { opacity: .3; cursor: default; }
+.ms-pad button, .ms-tile, .stepper button { touch-action: manipulation; }
+.ms-tip { text-align: center; margin: 10px 0; } .ms-bad { color: #ffb3a8; font-weight: 600; }
+.ms-go, .ms-end { justify-content: center; } .ms-end { margin-top: 14px; }
+.ms-fix { font: 600 15px Figtree, sans-serif; min-height: 38px; padding: 0 8px; border-radius: 8px; border: 1.5px solid var(--line); background: none; color: var(--ink); cursor: pointer; white-space: nowrap; }
+/* On phones: bid/won above the points and shorter names, so more players fit; the round stays put when scrolling sideways. */
+.ms-board th:first-child, .ms-board td:first-child { position: sticky; left: 0; background: #0f2c1f; z-index: 1; }
+@media (max-width: 680px) {
+  .panel > .ms-board.scroll th, .panel > .ms-board.scroll td { padding: 4px 5px; line-height: 1.25; }
+  .ms-board td .small { display: block; font-size: 12px; } .ms-board .crown { display: block; }
+  .ms-col { display: inline-block; max-width: 56px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; } .scroll:not(.ms-board) .ms-col { max-width: none; }
+  .ms-board th { font-size: 13px !important; vertical-align: bottom; } .ms-fix { padding: 0 6px; font-size: 14px; }
+}

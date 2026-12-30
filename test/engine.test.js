@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine.js';
 import * as A from '../js/avatar.js';
+import * as S from '../js/scorer.js';
 
 const ids = (n) => Array.from({ length: n }, (_, i) => 'p' + i);
 
@@ -281,4 +282,48 @@ test('avatars: every option draws, and bad codes from other players are refused'
   });
   for (const bad of [undefined, null, 5, '', '1.2.3', '99.0.0.0.0.0.0', '0.0.0.0.0.0.<img>', '-1.0.0.0.0.0.0', {}]) assert.ok(!A.isAvatar(bad));
   assert.equal(A.fallback('abc'), A.fallback('abc'));
+});
+
+test('keep score: a whole game by hand, with a correction', () => {
+  const g = S.startGame({ n: 3, names: ['Asha', ' ', 'Cy  D'], decks: 1, rounds: 3, dealer: 2 });
+  assert.deepEqual(g.names, ['Asha', 'Player 2', 'Cy D']);
+  assert.deepEqual(S.orderOf(g, 1), [0, 1, 2]); // left of the dealer first, dealer last
+  assert.equal(S.next(g), false, 'needs every bid');
+  for (const b of [1, 0, 0]) assert.ok(S.enter(g, b)); // blind round: bids may total 1
+  assert.ok(S.next(g));
+  S.enter(g, 1); // one hand, so the others are filled in with 0
+  assert.deepEqual(S.wonOf(g.now), [1, 0, 0]);
+  assert.ok(S.next(g));
+  assert.deepEqual(S.scoresOf(g), [10, 5, 5]);
+  // Round 2: Asha deals and may not make the bids add up to 2.
+  assert.deepEqual(S.orderOf(g, 2), [1, 2, 0]);
+  S.enter(g, 1); S.enter(g, 0);
+  assert.equal(S.barredBid(g, 0), 1);
+  assert.equal(S.enter(g, 1), false);
+  assert.ok(S.enter(g, 2));
+  g.now.at = 1; S.enter(g, 0); // changing someone else's bid can break the rule too
+  assert.equal(S.problem(g), 'equal');
+  assert.equal(S.next(g), false);
+  g.now.at = 1; S.enter(g, 1); assert.ok(S.next(g));
+  S.enter(g, 2); g.now.at = 2; S.enter(g, 2); // 4 hands in a 2-hand round
+  assert.equal(S.problem(g), 'total');
+  g.now.at = 1; S.enter(g, 0); g.now.at = 2; S.enter(g, 1);
+  assert.deepEqual(S.wonOf(g.now), [1, 0, 1]); // last one worked out
+  assert.ok(S.next(g));
+  assert.deepEqual(S.scoresOf(g), [0, -5, -5]);
+  // Correct round 1 while round 3 is under way.
+  S.enter(g, 3); S.fixRound(g, 1); assert.ok(S.next(g));
+  g.fix.w = [0, 1, 0]; assert.ok(S.next(g));
+  assert.deepEqual(S.scoresOf(g), [-20, -20, -5]);
+  assert.equal(g.now.b.filter((x) => x === 3).length, 1, 'round 3 untouched');
+  S.enter(g, 1); S.enter(g, 1); assert.ok(S.next(g)); S.enter(g, 3); assert.ok(S.next(g));
+  assert.ok(g.over); assert.equal(g.hist.length, 3);
+  assert.deepEqual(S.load(JSON.stringify({ setup: S.newSetup(), game: g })).game, g);
+  for (const bad of [null, '', '{', '{"game":{"n":3}}', '[]']) assert.equal(S.load(bad, 'A').game, null);
+});
+
+test('keep score: player and round limits', () => {
+  assert.equal(S.decksFor({ n: 9, decks: 1 }), 2);
+  assert.equal(S.roundsFor({ n: 12, decks: 2, rounds: 0 }), 8);
+  assert.equal(S.roundsFor({ n: 8, decks: 1, rounds: 9 }), 6);
 });

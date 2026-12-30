@@ -5,6 +5,7 @@ import * as music from './music.js';
 import * as react from './reactions.js';
 import * as alerts from './alerts.js';
 import * as A from './avatar.js';
+import * as scorer from './scorer.js';
 import { animateDeal, stopDeal } from './deal.js';
 import { resultsPicture } from './picture.js';
 
@@ -18,6 +19,7 @@ const configured = !!(firebaseConfig && firebaseConfig.apiKey && !/^PASTE/.test(
 
 const M = {
   view: 'home', // home | invite | online
+  tab: store.get('judgement.tab') === 'score' ? 'score' : 'play', score: scorer.load(store.get('judgement.score'), store.get('judgement.name') || ''),
   net: null, netState: configured ? 'connecting' : 'off', // off | connecting | ready | failed
   uid: null, name: store.get('judgement.name') || '', codeIn: '', err: '', note: '', busy: false,
   code: null, st: null, snap: null, optimistic: null, unsub: null, unsubR: null, pre: null, inviteInfo: null, watching: false, rounds: 0,
@@ -47,7 +49,10 @@ const RULES = `<details class="panel"><summary>How to play</summary><ul>
 const errH = () => (M.err ? `<div class="err" role="alert">${esc(M.err)}</div>` : '') + (M.note ? `<div class="note">${esc(M.note)}</div>` : '');
 
 /* ---------- home ---------- */
+const tabsH = () => `<div class="tabs" role="tablist" aria-label="Ways to play">${[['play', 'Play online'], ['score', 'Keep score']].map(([v, label]) =>
+  `<button type="button" id="tab-${v}" role="tab" data-act="tab" data-v="${v}" aria-selected="${M.tab === v}" class="${M.tab === v ? 'on' : ''}">${label}</button>`).join('')}</div>`;
 function homeH() {
+  if (M.tab === 'score') return `${tabsH()}${scorer.scorerH(M.score, { esc, balanceH, scoreTable, errH, resultsH: scorerResultsH })}${RULES}`;
   const fan = ['14C', '14D', '14H', '14S'].map((c, i) => cardH(c, { style: `transform:translateX(-50%) rotate(${i * 14 - 21}deg)` })).join('');
   let online;
   if (M.netState === 'off') {
@@ -65,7 +70,7 @@ function homeH() {
       <button class="btn ghost" data-act="join" ${M.busy ? 'disabled' : ''}>Join</button>
       <button class="btn ghost" data-act="watch" ${M.busy ? 'disabled' : ''}>Watch</button></div>`;
   }
-  return `<div class="hero"><div><h1>Judgement</h1><p class="mute" style="margin:10px 0 0">Bid how many hands you’ll win, then win exactly that many. 2 to 8 players, or up to 12 with two decks.</p></div><div class="fan">${fan}</div></div>
+  return `${tabsH()}<div class="hero"><div><h1>Judgement</h1><p class="mute" style="margin:10px 0 0">Bid how many hands you’ll win, then win exactly that many. 2 to 8 players, or up to 12 with two decks.</p></div><div class="fan">${fan}</div></div>
   ${errH()}
   <section class="panel"><h2>Play online with friends</h2>${online}</section>
   ${RULES}${M.netState === 'ready' ? `${statsH()}
@@ -160,6 +165,8 @@ function byScore(st) {
   const made = hitsOf(st);
   return st.scores.map((_, i) => i).sort((a, b) => st.scores[b] - st.scores[a] || made[b] - made[a]);
 }
+// The finished game being shared: the online table, or the one scored by hand.
+const sharedGame = () => (M.view === 'online' ? M.st : scorer.asState(M.score.game));
 const cleanName = (st, i) => (st.names[i] || `Player ${i + 1}`).replace(/\s+/g, ' ');
 const siteLink = () => `${location.origin}${location.pathname.replace(/index\.html$/, '')}`;
 /** The final results, highest score first, for the text scorecard and the picture. */
@@ -208,7 +215,7 @@ function makePicture(st) {
 }
 /** Phones: open the share menu with the picture, or the text if this browser can't share pictures. */
 async function shareResults() {
-  const p = makePicture(M.st), text = scorecard(M.st);
+  const p = makePicture(sharedGame()), text = scorecard(sharedGame());
   const file = p.file || await p.ready.catch(() => null);
   const tries = [];
   if (file && navigator.canShare && navigator.canShare({ files: [file] })) tries.push({ files: [file], text: `Judgement results. Play: ${siteLink()}` });
@@ -220,7 +227,7 @@ async function shareResults() {
 }
 /** Laptops: copy the picture to paste into a chat, or save it if the browser can't copy pictures. */
 async function copyPicture() {
-  const p = makePicture(M.st);
+  const p = makePicture(sharedGame());
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': p.ready.then(() => p.png) })]);
     M.note = 'Picture copied. Paste it into your group chat.';
@@ -237,7 +244,7 @@ async function copyPicture() {
   render();
 }
 async function copyScore() {
-  const text = scorecard(M.st);
+  const text = scorecard(sharedGame());
   try {
     await navigator.clipboard.writeText(text);
     M.shareText = ''; M.note = 'Scorecard copied. Paste it into your group chat.';
@@ -287,6 +294,26 @@ const isHostHere = (st) => M.view === 'online' && !!st && st.host === M.uid;
 const cardName = (c) => esc(E.rankLabel(c)) + E.SYM[E.suit(c)];
 
 // me: whose cards this screen may show (-1 for nobody). anchor: who sits at the bottom.
+/** Shout-out for the best hit rate. */
+function shoutH(st) {
+  const ace = sharpest(st);
+  return ace ? `<p class="shout"><span aria-hidden="true">🎯</span> <b>Sharpest bidder${ace.who.length > 1 ? 's' : ''}: ${esc(listNames(ace.who.map((i) => cleanName(st, i))))}</b>
+    <span class="shout-sub">Hit ${ace.top} of ${ace.rounds} bids${ace.who.length > 1 ? ' each' : ''} · ${pct(ace.top, ace.rounds)} hit rate</span></p>` : '';
+}
+const shareH = () => `<div class="bids share-row">${canShare() ? '<button class="btn ghost" data-act="share">Share results</button>' : '<button class="btn ghost" data-act="copy-pic">Copy picture</button>'}
+  <button class="btn ghost" data-act="copy-score">Copy text</button>
+  ${M.netState === 'ready' ? '<button class="btn ghost" data-act="fb-open">💬 Send feedback</button>' : ''}</div>
+  ${M.shareText ? `<textarea class="share-text" readonly rows="${M.shareText.split('\n').length}" aria-label="Scorecard">${esc(M.shareText)}</textarea>
+    <p class="small mute" style="text-align:center">Couldn’t copy automatically: select the text above and copy it.</p>` : ''}`;
+const winLine = (st) => { const w = E.leaders(st).map((i) => cleanName(st, i)); return `👑 ${esc(w.join(' and '))} ${w.length > 1 ? 'tie' : 'wins'} with ${Math.max(...st.scores)} points`; };
+const scorerResultsH = (st) => `<p class="status">${winLine(st)}</p>${shoutH(st)}${shareH()}`;
+/** Every round so far, leader first. With fix, each round can be tapped to correct it. */
+function scoreTable(st, fix = false) {
+  const order = byScore(st), winners = st.phase === 'over' ? E.leaders(st) : [];
+  return `<div class="scroll${fix ? ' ms-board' : ''}"><table><tr><th>Round</th>${order.map((i) => `<th>${winners.includes(i) ? '<span class="crown" role="img" aria-label="Winner">👑</span>' : ''}<span class="ms-col">${esc(cleanName(st, i))}</span></th>`).join('')}</tr>
+    ${st.hist.map((r) => `<tr><td>${fix ? `<button id="ms-fix-${r.r}" type="button" class="ms-fix" data-act="ms-fix" data-v="${r.r}" aria-label="Correct round ${r.r}">${r.r} ${E.SYM[r.t]} ✎</button>` : `${r.r} ${E.SYM[r.t]}`}</td>${order.map((i) => `<td><span class="small mute">${r.b[i]}/${r.w[i]}</span> <span class="${r.d[i] > 0 ? 'pos' : 'neg'}">${r.d[i] > 0 ? '+' : ''}${r.d[i]}</span></td>`).join('')}</tr>`).join('')}
+    <tr><th>Total</th>${order.map((i) => `<th>${st.scores[i]}</th>`).join('')}</tr></table></div><p class="small mute">Each cell is bid/won, then that round’s points.${fix ? ' Tap a round to correct it.' : ''}</p>`;
+}
 function tableH(st, me, anchor) {
   const n = st.n, R = st.round, live = st.phase === 'bid' || st.phase === 'play', blind = E.isBlind(st);
   const narrow = window.innerWidth < 680; // keep side seats on screen on phones
@@ -381,8 +408,7 @@ function tableH(st, me, anchor) {
       ctl += `<div class="bids cd-row"><span class="cd">Round ${R + 1} in <b class="cdn">${cdLeft}</b>… <span class="mute">${esc(nm((st.dealer + 1) % n))} deals</span></span>
         ${canAct ? `<button class="btn ghost slim" data-act="next" ${M.busy ? 'disabled' : ''}>Deal now</button>` : ''}</div></section>`;
     } else {
-      const w = E.leaders(st).map(nm);
-      status = `👑 ${esc(w.join(' and '))} ${w.length > 1 ? 'tie' : 'wins'} with ${Math.max(...st.scores)} points`;
+      status = winLine(st);
       // The game never restarts on its own: online, the host decides (Play again or Back to lobby).
       const hostIdx = M.view === 'online' ? (st.players || []).indexOf(st.host) : -1;
       // Rematch? Everyone seated says yes or no; it shows under their name and in the lobby.
@@ -395,15 +421,9 @@ function tableH(st, me, anchor) {
           <span class="small mute">${rematchSummary(st)}</span></div>`;
       }
       // Shout-out for the best hit rate, below Rematch so that stays right under the winner line.
-      const ace = sharpest(st);
-      if (ace) under += `<p class="shout"><span aria-hidden="true">🎯</span> <b>Sharpest bidder${ace.who.length > 1 ? 's' : ''}: ${esc(listNames(ace.who.map(nm)))}</b>
-        <span class="shout-sub">Hit ${ace.top} of ${ace.rounds} bids${ace.who.length > 1 ? ' each' : ''} · ${pct(ace.top, ace.rounds)} hit rate</span></p>`;
+      under += shoutH(st);
       // Share the final scorecard to a group chat (everyone at the table, watchers too).
-      ctl += `<div class="bids share-row">${canShare() ? '<button class="btn ghost" data-act="share">Share results</button>' : '<button class="btn ghost" data-act="copy-pic">Copy picture</button>'}
-        <button class="btn ghost" data-act="copy-score">Copy text</button>
-        <button class="btn ghost" data-act="fb-open">💬 Send feedback</button></div>
-        ${M.shareText ? `<textarea class="share-text" readonly rows="${M.shareText.split('\n').length}" aria-label="Scorecard">${esc(M.shareText)}</textarea>
-          <p class="small mute" style="text-align:center">Couldn’t copy automatically: select the text above and copy it.</p>` : ''}`;
+      ctl += shareH();
       ctl += isHostHere(st)
         ? `<div class="bids"><button class="btn" data-act="again" ${M.busy ? 'disabled' : ''}>Play again</button>
         ${isHostHere(st) ? `<button class="btn ghost" data-act="to-lobby" ${M.busy ? 'disabled' : ''}>Back to lobby</button>` : ''}</div>`
@@ -452,10 +472,7 @@ function tableH(st, me, anchor) {
   }
 
   if (st.hist.length) {
-    const order = byScore(st); // leader first
-    h += `<details class="panel"><summary>Scoreboard</summary><div class="scroll"><table><tr><th>Round</th>${order.map((i) => `<th>${crown(i)}${esc(nm(i))}</th>`).join('')}</tr>
-      ${st.hist.map((r) => `<tr><td>${r.r} ${E.SYM[r.t]}</td>${order.map((i) => `<td><span class="small mute">${r.b[i]}/${r.w[i]}</span> <span class="${r.d[i] > 0 ? 'pos' : 'neg'}">${r.d[i] > 0 ? '+' : ''}${r.d[i]}</span></td>`).join('')}</tr>`).join('')}
-      <tr><th>Total</th>${order.map((i) => `<th>${st.scores[i]}</th>`).join('')}</tr></table></div><p class="small mute">Each cell is bid/won, then that round’s points.</p></details>`;
+    h += `<details class="panel"><summary>Scoreboard</summary>${scoreTable(st)}</details>`;
   }
   return h + RULES;
 }
@@ -659,6 +676,7 @@ function render() {
   autoPlay();
   watchDeals();
   if (M.view === 'online' && M.st && M.st.phase === 'over') makePicture(M.st);
+  if (M.view === 'home' && M.tab === 'score' && !M.score.setting && M.score.game.over && !M.score.game.fix) makePicture(sharedGame());
   // Anonymous stats: each seated player's screen offers to record a finished game; the first one wins.
   const fin = M.view === 'online' && M.st && M.st.phase === 'over' ? M.st : null;
   if (fin && fin.gameId && (fin.players || []).includes(M.uid) && !M.recorded[fin.gameId]) {
@@ -837,6 +855,7 @@ function move(fn, { instant = true } = {}) {
   });
 }
 
+const saveScore = () => store.set('judgement.score', JSON.stringify(M.score));
 $app.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'fbtext' || t.id === 'fbname') { // update the count and Send button without redrawing
@@ -845,19 +864,28 @@ $app.addEventListener('input', (e) => {
     const s = $app.querySelector('[data-act=fb-send]'); if (s) s.disabled = M.busy || !M.fbText.trim();
     return;
   }
+  if (t.dataset.msName) { M.score.setup.names[Number(t.dataset.msName)] = t.value; saveScore(); return; }
   if (t.id === 'name') M.name = t.value;
   else if (t.id === 'code') M.codeIn = t.value.toUpperCase();
   else if (t.id === 'rounds') M.rounds = Number(t.value) || 0;
 });
 $app.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.dataset.msName) { const nx = document.getElementById(`ms-name-${Number(e.target.dataset.msName) + 1}`); if (nx) nx.focus(); else e.target.blur(); }
   if (e.key === 'Enter' && e.target.id === 'code') $app.querySelector('[data-act=join]')?.click();
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (M.fbOpen || M.avOpen)) { M.fbOpen = false; M.avOpen = false; M.err = ''; render(); } });
 $app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
+  if (b.dataset.act.startsWith('ms-') && scorer.scorerClick(M.score, b.dataset.act, Number(b.dataset.v))) {
+    saveScore(); M.note = ''; M.err = ''; M.shareText = '';
+    render();
+    if (['ms-start', 'ms-next', 'ms-fix', 'ms-new', 'ms-back', 'ms-finish', 'ms-resume'].includes(b.dataset.act)) window.scrollTo(0, 0);
+    return;
+  }
   switch (b.dataset.act) {
     case 'create': if (!needName()) guard(async () => enterOnline(await M.net.createTable(M.name, M.newMode, M.avatar), 'seated')); break;
+    case 'tab': M.tab = b.dataset.v === 'score' ? 'score' : 'play'; store.set('judgement.tab', M.tab); M.err = ''; M.note = ''; render(); break;
     case 'newmode': M.newMode = b.dataset.v === 'public' ? 'public' : 'private'; render(); break;
     case 'join': {
       if (needName()) break;
